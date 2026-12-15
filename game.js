@@ -1,0 +1,934 @@
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('game-canvas');
+const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+const radar = $('radar');
+const rctx = radar.getContext('2d', { alpha: false });
+const joinScreen = $('join-screen');
+const gameScreen = $('game-screen');
+const SHIPS = window.SHIP_TYPES;
+
+let session = null;
+let state = null;
+let lastState = null;
+let stateReceivedAt = 0;
+let mouse = { x: innerWidth / 2, y: innerHeight / 2, down: false };
+let keys = Object.create(null);
+let wDownAt = 0;
+const DEFAULT_BALANCE_SETTINGS = { mobDamage: 0, mobHp: 0, reward: 0 };
+let balanceSettings = loadBalanceSettings();
+let lastChatIds = new Set();
+let lastNotice = '';
+let toastTimer = null;
+let netErrorAt = 0;
+let lastSyncAt = 0;
+let syncInFlight = false;
+let chatFocused = false;
+let selectedHull = 'fast';
+let canvasW = innerWidth, canvasH = innerHeight;
+let deviceScale = 1;
+let qualityScale = Math.min(window.devicePixelRatio || 1, 1.25);
+let lastFrameAt = 0;
+let frameMsAverage = 16.7;
+let fpsFrames = 0;
+let fpsWindowAt = 0;
+let slowWindowFrames = 0;
+let goodWindowFrames = 0;
+let lastRadarDraw = 0;
+const shipSpriteCache = new Map();
+const asteroidSpriteCache = new Map();
+const asteroidTexture = new Image();
+asteroidTexture.decoding = 'async';
+asteroidTexture.src = 'asteroid-lava.png';
+asteroidTexture.onload = () => asteroidSpriteCache.clear();
+const shipImageCache = Object.create(null);
+const SHIP_ASSETS = { fast: 'ship-fast.png', aegis: 'ship-aegis.png', repair: 'ship-repair.png', myoplasma: 'ship-myoplasma.png', pigamar: 'ship-pigamar.png' };
+for (const [hullId, src] of Object.entries(SHIP_ASSETS)) {
+  const image = new Image();
+  image.onload = () => { shipSpriteCache.delete(hullId); renderShipSelector(); };
+  image.src = src;
+  shipImageCache[hullId] = image;
+}
+let vignetteLayer = null;
+const spaceBackground = new Image();
+spaceBackground.decoding = 'async';
+spaceBackground.src = 'space-nebula.jpg';
+
+const stationNames = { helios: 'ГЕЛИОС', nadir: 'НАДИР', vesta: 'ВЕСТА' };
+
+function loadBalanceSettings() {
+  try {
+    const stored = JSON.parse(localStorage.getItem('predel-balance-settings') || '{}');
+    const clampSetting = (v) => Math.max(-50, Math.min(50, Math.round(Number(v) || 0)));
+    return { mobDamage: clampSetting(stored.mobDamage), mobHp: clampSetting(stored.mobHp), reward: clampSetting(stored.reward) };
+  } catch { return { ...DEFAULT_BALANCE_SETTINGS }; }
+}
+
+function formatPercent(value) { return `${value > 0 ? '+' : ''}${value}%`; }
+
+function syncSettingsControls() {
+  const links = [
+    ['mobDamage', 'setting-mob-damage'], ['mobHp', 'setting-mob-hp'], ['reward', 'setting-reward']
+  ];
+  for (const [key, id] of links) {
+    const input = $(id);
+    if (!input) continue;
+    input.value = String(balanceSettings[key]);
+    $(`${id}-value`).textContent = formatPercent(balanceSettings[key]);
+  }
+}
+
+function readSettingsControls() {
+  return {
+    mobDamage: Number($('setting-mob-damage').value),
+    mobHp: Number($('setting-mob-hp').value),
+    reward: Number($('setting-reward').value)
+  };
+}
+
+function resize() {
+  canvasW = window.innerWidth;
+  canvasH = window.innerHeight;
+  deviceScale = Math.min(window.devicePixelRatio || 1, qualityScale, 1.35);
+  canvas.width = Math.max(1, Math.floor(canvasW * deviceScale));
+  canvas.height = Math.max(1, Math.floor(canvasH * deviceScale));
+  canvas.style.width = `${canvasW}px`;
+  canvas.style.height = `${canvasH}px`;
+  ctx.setTransform(deviceScale, 0, 0, deviceScale, 0, 0);
+  rebuildVignette();
+}
+
+function rebuildVignette() {
+  vignetteLayer = document.createElement('canvas');
+  vignetteLayer.width = Math.max(1, Math.floor(canvasW));
+  vignetteLayer.height = Math.max(1, Math.floor(canvasH));
+  const g = vignetteLayer.getContext('2d');
+  const vignette = g.createRadialGradient(canvasW / 2, canvasH / 2, Math.min(canvasW, canvasH) * .18, canvasW / 2, canvasH / 2, Math.max(canvasW, canvasH) * .76);
+  vignette.addColorStop(0, 'rgba(0,0,0,0)');
+  vignette.addColorStop(1, 'rgba(0,3,10,.4)');
+  g.fillStyle = vignette;
+  g.fillRect(0, 0, canvasW, canvasH);
+}
+window.addEventListener('resize', resize);
+resize();
+
+async function api(url, data, method = 'POST') {
+  const options = data === undefined ? { method: 'GET', cache: 'no-store' } : {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), cache: 'no-store'
+  };
+  const response = await fetch(url, options);
+  let result;
+  try { result = await response.json(); } catch { result = {}; }
+  if (!response.ok) throw new Error(result.error || `Ошибка сети: ${response.status}`);
+  return result;
+}
+
+function renderShipSelector() {
+  const container = $('ship-cards');
+  container.innerHTML = Object.values(SHIPS).map((ship) => `
+    <button class="ship-card${ship.id === selectedHull ? ' selected' : ''}" type="button" data-hull="${ship.id}" style="--ship-accent:${ship.color}" aria-pressed="${ship.id === selectedHull}">
+      <canvas width="150" height="70" data-ship-preview="${ship.id}" aria-hidden="true"></canvas>
+      <strong>${escapeHtml(ship.name)}</strong>
+      <small>${escapeHtml(ship.bonus)}</small>
+      <em>${escapeHtml(ship.className.toUpperCase())}</em>
+    </button>`).join('');
+
+  for (const preview of container.querySelectorAll('[data-ship-preview]')) {
+    const sprite = getShipSprite(preview.dataset.shipPreview);
+    const pctx = preview.getContext('2d');
+    pctx.clearRect(0, 0, preview.width, preview.height);
+    const sw = sprite.naturalWidth || sprite.width, sh = sprite.naturalHeight || sprite.height;
+    const scale = Math.min(112 / sw, 64 / sh);
+    pctx.drawImage(sprite, (preview.width - sw * scale) / 2, (preview.height - sh * scale) / 2, sw * scale, sh * scale);
+  }
+  container.querySelectorAll('[data-hull]').forEach((button) => {
+    button.addEventListener('click', () => {
+      selectedHull = button.dataset.hull;
+      updateSelectedHull();
+    });
+  });
+  updateSelectedHull();
+}
+
+function updateSelectedHull() {
+  const ship = SHIPS[selectedHull] || SHIPS.fast;
+  $('ship-detail').style.setProperty('--ship-accent', ship.color);
+  $('ship-detail').innerHTML = `<b>ПРОИСХОЖДЕНИЕ БОНУСА · ${escapeHtml(ship.origin)}</b><small>${escapeHtml(ship.lore)}</small>`;
+  const imageSrc = SHIP_ASSETS[selectedHull] || SHIP_ASSETS.fast;
+  $('menu-ship-preview').src = imageSrc;
+  $('menu-selected-ship-img').src = imageSrc;
+  $('menu-ship-name').textContent = ship.className;
+  $('menu-ship-bonus').textContent = ship.bonus;
+  $('menu-ship-description').textContent = ship.description;
+  document.querySelectorAll('.ship-card').forEach((card) => {
+    const active = card.dataset.hull === selectedHull;
+    card.classList.toggle('selected', active);
+    card.setAttribute('aria-pressed', String(active));
+  });
+}
+
+renderShipSelector();
+syncSettingsControls();
+$('open-settings').addEventListener('click', () => { $('settings-saved').textContent = ''; $('settings-modal').classList.remove('hidden'); syncSettingsControls(); });
+$('close-settings').addEventListener('click', () => $('settings-modal').classList.add('hidden'));
+document.querySelectorAll('[data-close-settings]').forEach(el => el.addEventListener('click', () => $('settings-modal').classList.add('hidden')));
+for (const id of ['setting-mob-damage', 'setting-mob-hp', 'setting-reward']) {
+  $(id).addEventListener('input', () => { $(`${id}-value`).textContent = formatPercent(Number($(id).value)); });
+}
+$('reset-settings').addEventListener('click', () => { balanceSettings = { ...DEFAULT_BALANCE_SETTINGS }; syncSettingsControls(); });
+$('apply-settings').addEventListener('click', () => {
+  balanceSettings = readSettingsControls();
+  try { localStorage.setItem('predel-balance-settings', JSON.stringify(balanceSettings)); } catch {}
+  $('settings-saved').textContent = 'Сохранено. Настройки применятся при создании следующего сектора.';
+  setTimeout(() => $('settings-modal').classList.add('hidden'), 850);
+});
+
+$('room-code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); });
+$('create-room-button').addEventListener('click', () => { $('room-code').value = ''; $('join-form').requestSubmit(); });
+$('connect-code-button').addEventListener('click', () => { $('room-code').focus(); $('room-code').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+$('select-ship-button').addEventListener('click', () => $('ship-selector').scrollIntoView({ behavior: 'smooth', block: 'center' }));
+
+async function enterGame(mode) {
+  const solo = mode === 'solo';
+  const button = $(solo ? 'solo-button' : 'join-button');
+  const error = $('join-error');
+  const otherButton = $(solo ? 'join-button' : 'solo-button');
+  error.textContent = '';
+  button.disabled = true;
+  otherButton.disabled = true;
+  button.textContent = solo ? 'ЗАПУСК СОЛО-СЕКТОРА…' : 'СВЯЗЬ С СЕКТОРОМ…';
+  try {
+    const result = await api('/api/join', {
+      name: $('pilot-name').value.trim(),
+      room: solo ? '' : $('room-code').value.trim(),
+      mode: solo ? 'solo' : 'coop',
+      hull: selectedHull,
+      settings: balanceSettings
+    });
+    session = { room: result.room, player: result.playerId, name: result.playerName, mode: result.mode || mode, hull: result.hullId || selectedHull };
+    $('room-code-display').textContent = solo ? 'SOLO' : result.room;
+    $('sector-name').textContent = solo ? 'ОДИНОЧНЫЙ СЕКТОР' : 'СЕКТОР';
+    $('hud-name').textContent = result.playerName;
+    $('copy-room').classList.toggle('hidden', solo);
+    $('game-screen').classList.toggle('solo-mode', solo);
+    $('crew-label').textContent = solo ? 'ПИЛОТ' : 'ЭКИПАЖ';
+    joinScreen.classList.add('hidden');
+    gameScreen.classList.remove('hidden');
+    state = await api(`/api/state?room=${encodeURIComponent(session.room)}&player=${encodeURIComponent(session.player)}`);
+    lastState = state;
+    stateReceivedAt = performance.now();
+    lastNotice = state.me?.notice || '';
+    lastChatIds = new Set();
+    lastSyncAt = 0;
+    syncInFlight = false;
+    renderChat(state.chat || []);
+    renderHud();
+    showToast(solo ? 'Одиночный сектор открыт. Удачной охоты!' : `Вы вошли в сектор ${session.room}.`);
+    lastFrameAt = 0;
+    fpsWindowAt = performance.now();
+    requestAnimationFrame(frame);
+  } catch (err) {
+    error.textContent = err.message;
+  } finally {
+    button.disabled = false;
+    otherButton.disabled = false;
+    $('solo-button').innerHTML = 'Начать одиночную игру <span>↗</span>';
+    $('join-button').textContent = 'Войти в кооператив';
+  }
+}
+
+$('join-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  enterGame('coop');
+});
+$('solo-button').addEventListener('click', () => enterGame('solo'));
+$('copy-room').addEventListener('click', async () => {
+  if (!session) return;
+  try { await navigator.clipboard.writeText(session.room); showToast('Код комнаты скопирован.'); }
+  catch { showToast(`Код комнаты: ${session.room}`); }
+});
+
+$('leave-button').addEventListener('click', async () => {
+  if (session) { try { await api('/api/leave', session); } catch {} }
+  session = null; state = null; lastState = null; keys = Object.create(null);
+  gameScreen.classList.add('hidden'); gameScreen.classList.remove('solo-mode');
+  $('copy-room').classList.remove('hidden');
+  joinScreen.classList.remove('hidden');
+});
+
+$('chat-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const field = $('chat-input');
+  const text = field.value.trim();
+  if (!session || !text) return;
+  field.value = '';
+  try { await api('/api/chat', { ...session, text }); }
+  catch (err) { showToast(err.message); }
+});
+$('chat-input').addEventListener('focus', () => { chatFocused = true; });
+$('chat-input').addEventListener('blur', () => { chatFocused = false; });
+
+async function runStationAction(action) {
+  if (!session) return;
+  try {
+    const result = await api('/api/action', { ...session, action });
+    lastNotice = result.message;
+    showToast(result.message);
+    if (action === 'weapon' && result.ok) {
+      const button = document.querySelector('[data-action="weapon"]');
+      button?.classList.remove('upgrade-flash');
+      if (button) { void button.offsetWidth; button.classList.add('upgrade-flash'); }
+    }
+  } catch (err) { showToast(err.message); }
+}
+for (const button of document.querySelectorAll('[data-action]')) {
+  button.addEventListener('click', () => runStationAction(button.dataset.action));
+}
+
+// Use physical keyboard codes instead of e.key: e.key changes with the active
+// language layout (for example, W becomes Cyrillic 'ц' on a Russian layout).
+const MOVEMENT_BY_CODE = Object.freeze({
+  KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd'
+});
+const STATION_ACTION_BY_CODE = Object.freeze({
+  Digit1: 'sell', Digit2: 'repair', Digit3: 'weapon', Digit4: 'engine',
+  Numpad1: 'sell', Numpad2: 'repair', Numpad3: 'weapon', Numpad4: 'engine'
+});
+
+function isTextEntryTarget(target) {
+  if (!target) return false;
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+}
+
+window.addEventListener('keydown', (e) => {
+  // Never steal keys while the player is typing a name, room code or chat message.
+  if (isTextEntryTarget(e.target) || isTextEntryTarget(document.activeElement)) return;
+  if (gameScreen.classList.contains('hidden')) return;
+
+  // Station purchases are separate from movement and only work while docked.
+  // Ignore key-repeat so holding a number cannot trigger several purchases.
+  const stationAction = STATION_ACTION_BY_CODE[e.code];
+  if (stationAction && !$('station-panel').classList.contains('hidden')) {
+    e.preventDefault();
+    if (!e.repeat) runStationAction(stationAction);
+    return;
+  }
+
+  const movementKey = MOVEMENT_BY_CODE[e.code];
+  if (!movementKey) return;
+  if (movementKey === 'w' && !keys.w) wDownAt = performance.now();
+  keys[movementKey] = true;
+  e.preventDefault();
+});
+
+window.addEventListener('keyup', (e) => {
+  const movementKey = MOVEMENT_BY_CODE[e.code];
+  if (!movementKey) return;
+  keys[movementKey] = false;
+  if (movementKey === 'w') wDownAt = 0;
+});
+window.addEventListener('blur', () => { keys = Object.create(null); mouse.down = false; wDownAt = 0; });
+canvas.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
+canvas.addEventListener('mousedown', (e) => { if (e.button === 0) mouse.down = true; });
+window.addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+function showToast(message) {
+  const el = $('toast');
+  el.textContent = message || '';
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+function selfPlayer() {
+  if (!state || !session) return null;
+  return state.players.find(p => p.id === session.player) || null;
+}
+
+function getAimAngle() {
+  const p = selfPlayer();
+  if (!p) return 0;
+  return Math.atan2(mouse.y - canvasH / 2, mouse.x - canvasW / 2);
+}
+
+async function syncState(now) {
+  if (!session || !state || syncInFlight || now - lastSyncAt < 65) return;
+  lastSyncAt = now;
+  syncInFlight = true;
+  const input = {
+    up: Boolean(keys.w), down: Boolean(keys.s),
+    turnLeft: Boolean(keys.a), turnRight: Boolean(keys.d),
+    boost: Boolean(keys.w && wDownAt && now - wDownAt > 520), shoot: mouse.down && !chatFocused, aimAngle: getAimAngle()
+  };
+  try {
+    const fresh = await api('/api/sync', { ...session, input });
+    const previousMe = state.players.find(p => p.id === session.player);
+    const freshMe = fresh.players.find(p => p.id === session.player);
+    if (freshMe && previousMe && freshMe.weaponLevel > previousMe.weaponLevel) {
+      const weaponButton = document.querySelector('[data-action="weapon"]');
+      weaponButton?.classList.remove('upgrade-flash');
+      if (weaponButton) { void weaponButton.offsetWidth; weaponButton.classList.add('upgrade-flash'); }
+    }
+    lastState = state;
+    state = fresh;
+    stateReceivedAt = performance.now();
+    if (state.me?.notice && state.me.notice !== lastNotice) { lastNotice = state.me.notice; showToast(state.me.notice); }
+    renderHud();
+    renderChat(state.chat || []);
+  } catch (err) {
+    if (Date.now() - netErrorAt > 3000) { showToast(err.message || 'Потеряна связь с сервером…'); netErrorAt = Date.now(); }
+  } finally {
+    syncInFlight = false;
+  }
+}
+
+const WEAPON_TIER_COLORS = { 1: '#53dfff', 2: '#67f29a', 3: '#c18aff', 4: '#ffb653', 5: '#ff3b4f' };
+function weaponTierColor(level) { return WEAPON_TIER_COLORS[Math.max(1, Math.min(5, Number(level) || 1))]; }
+
+function renderHud() {
+  const me = selfPlayer();
+  if (!me || !state) return;
+  const ship = SHIPS[me.hullId] || SHIPS.fast;
+  $('hp-value').textContent = `${Math.max(0, Math.ceil(me.hp))}%`;
+  $('hp-fill').style.width = `${Math.max(0, me.hp / me.maxHp * 100)}%`;
+  $('shield-value').textContent = `${Math.ceil(me.shield)} / ${me.maxShield}`;
+  $('shield-fill').style.width = `${Math.max(0, me.shield / Math.max(1, me.maxShield) * 100)}%`;
+  $('boost-value').textContent = `${Math.ceil(me.boost)}%`;
+  $('boost-fill').style.width = `${me.boost}%`;
+  $('ore-value').textContent = me.ore;
+  $('credits-value').textContent = me.credits;
+  $('kills-value').textContent = me.kills;
+  $('ship-level').textContent = ship.className.toUpperCase();
+  $('hull-bonus').textContent = `БОНУС: ${ship.bonus.toUpperCase()}`;
+  $('player-count').textContent = session.mode === 'solo' ? 'ОДИНОЧНЫЙ РЕЖИМ' : `${state.playerCount} / 8 ПИЛОТОВ`;
+  $('crew-total').textContent = String(state.playerCount).padStart(2, '0');
+  $('wave-tag').textContent = `ВОЛНА ${state.wave}`;
+  const dockedStation = me.hp > 0 ? state.stations.find(s => Math.hypot(s.x - me.x, s.y - me.y) <= (s.base ? 270 : 170)) : null;
+  const safe = Boolean(state.safeZone && Math.hypot(state.safeZone.x - me.x, state.safeZone.y - me.y) <= state.safeZone.radius);
+  $('station-panel').classList.toggle('hidden', !dockedStation);
+  $('safe-zone-status').textContent = safe ? 'ЗАЩИТА БАЗЫ АКТИВНА · ОРУЖИЕ ОТКЛЮЧЕНО' : 'ВНЕ СЕЙФ-ЗОНЫ · ОПАСНОСТЬ';
+  $('safe-zone-status').classList.toggle('outside', !safe);
+  $('ship-state').textContent = me.hp <= 0 ? 'ПОВРЕЖДЁН' : safe ? 'СЕЙФ-ЗОНА' : dockedStation ? 'У СТАНЦИИ' : 'В ПОЛЁТЕ';
+  if (dockedStation) $('station-title').textContent = dockedStation.name;
+  $('station-title').textContent = dockedStation?.base ? 'БАЗА ГЕЛИОС' : (dockedStation?.name || 'СТАНЦИЯ');
+  const tierColor = weaponTierColor(me.weaponLevel);
+  $('weapon-cost').style.color = tierColor;
+  const weaponButton = document.querySelector('[data-action="weapon"]');
+  weaponButton?.style.setProperty('--tier-color', tierColor);
+  if (me.hullId === 'pigamar') {
+    const missileCount = me.weaponLevel;
+    const missileSpeed = Math.round(360 * (1 + .25 * (me.weaponLevel - 1)));
+    $('weapon-cost').textContent = me.weaponLevel >= 5
+      ? 'МАКС. · 5 КРАСНЫХ ЗВЁЗДНЫХ РАКЕТ'
+      : `${180 * me.weaponLevel} кр. · ур. ${me.weaponLevel + 1} · ${missileCount} ракет · ${missileSpeed} м/с`;
+  } else {
+    const colorNames = { 1:'ГОЛУБОЙ', 2:'ЗЕЛЁНЫЙ', 3:'ФИОЛЕТОВЫЙ', 4:'ОРАНЖЕВЫЙ', 5:'КРАСНЫЙ' };
+    $('weapon-cost').textContent = me.weaponLevel >= 5
+      ? 'МАКС. · КРАСНЫЙ ЗАЛП'
+      : `${180 * me.weaponLevel} кр. · ур. ${me.weaponLevel + 1} · ${colorNames[me.weaponLevel]} → ${colorNames[me.weaponLevel + 1]}`;
+  }
+  $('engine-cost').textContent = me.engineLevel >= 5 ? 'МАКСИМУМ' : `${150 * me.engineLevel} кр. · ур. ${me.engineLevel + 1}`;
+  $('death-overlay').classList.toggle('hidden', me.hp > 0);
+  if (me.hp <= 0) $('respawn-text').textContent = `Восстановление через ${Math.max(1, Math.ceil(me.respawnIn / 1000))} сек.`;
+  const crew = [...state.players].sort((a, b) => b.kills - a.kills || b.ore - a.ore);
+  $('crew-list').innerHTML = crew.map(p => `<div class="crew-row"><i class="crew-dot" style="background:${p.color};color:${p.color}"></i><span>${escapeHtml(p.name)}</span><small>${p.kills} ФРАГ.</small></div>`).join('');
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function renderChat(messages) {
+  if (!Array.isArray(messages)) return;
+  const box = $('chat-messages');
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 28;
+  const fresh = messages.filter(m => !lastChatIds.has(m.id));
+  if (!fresh.length) return;
+  for (const m of fresh) {
+    const div = document.createElement('div');
+    div.className = `chat-line${m.system ? ' system' : ''}`;
+    if (m.system) div.textContent = m.text;
+    else {
+      const name = document.createElement('b'); name.textContent = `${m.name}: `; if (m.color) name.style.color = m.color;
+      div.append(name, document.createTextNode(m.text));
+    }
+    box.appendChild(div);
+    lastChatIds.add(m.id);
+  }
+  while (box.children.length > 32) box.removeChild(box.firstChild);
+  if (nearBottom) box.scrollTop = box.scrollHeight;
+}
+
+function worldToScreen(x, y, camera) { return { x: x - camera.x + canvasW / 2, y: y - camera.y + canvasH / 2 }; }
+
+function predict(entity, maxSeconds = 0.13) {
+  const seconds = Math.min(maxSeconds, Math.max(0, (performance.now() - stateReceivedAt) / 1000));
+  return { ...entity, x: entity.x + (entity.vx || 0) * seconds, y: entity.y + (entity.vy || 0) * seconds };
+}
+
+function drawBackground(camera) {
+  ctx.fillStyle = '#030914';
+  ctx.fillRect(0, 0, canvasW, canvasH);
+  if (spaceBackground.complete && spaceBackground.naturalWidth) {
+    const scale = Math.max(canvasW / spaceBackground.naturalWidth, canvasH / spaceBackground.naturalHeight);
+    const width = spaceBackground.naturalWidth * scale * 1.12;
+    const height = spaceBackground.naturalHeight * scale * 1.12;
+    const driftX = ((camera.x / 3200) - 0.5) * 64;
+    const driftY = ((camera.y / 2400) - 0.5) * 44;
+    ctx.globalAlpha = 0.94;
+    ctx.drawImage(spaceBackground, (canvasW - width) / 2 - driftX, (canvasH - height) / 2 - driftY, width, height);
+    ctx.globalAlpha = 1;
+  }
+  ctx.fillStyle = 'rgba(2,8,18,.27)';
+  ctx.fillRect(0, 0, canvasW, canvasH);
+  if (vignetteLayer) ctx.drawImage(vignetteLayer, 0, 0, canvasW, canvasH);
+}
+
+let baseSpriteCache = null;
+function getBaseSprite() {
+  if (baseSpriteCache) return baseSpriteCache;
+  const size = 800, c = size / 2;
+  const image = document.createElement('canvas'); image.width = image.height = size;
+  const g = image.getContext('2d');
+  const metal = g.createLinearGradient(170, 150, 640, 650);
+  metal.addColorStop(0, '#d2dbe0'); metal.addColorStop(.18, '#71818c'); metal.addColorStop(.42, '#273947'); metal.addColorStop(.68, '#101e2b'); metal.addColorStop(1, '#667985');
+  const steel = g.createLinearGradient(0, 0, size, size);
+  steel.addColorStop(0, '#a9bac2'); steel.addColorStop(.3, '#4e606d'); steel.addColorStop(.7, '#182935'); steel.addColorStop(1, '#73838b');
+  const roundRect = (x,y,w,h,r,fill,stroke='#0a1620',lw=3) => {
+    g.beginPath(); g.roundRect(x,y,w,h,r); g.fillStyle=fill; g.fill(); g.strokeStyle=stroke; g.lineWidth=lw; g.stroke();
+  };
+  // Main orbital ring with layered armour, cargo bays and illuminated windows.
+  g.save(); g.translate(c,c);
+  g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 28;
+  g.strokeStyle = '#101e2a'; g.lineWidth = 72; g.beginPath(); g.arc(0,0,292,0,Math.PI*2); g.stroke();
+  g.shadowBlur = 0; g.strokeStyle = metal; g.lineWidth = 48; g.beginPath(); g.arc(0,0,292,0,Math.PI*2); g.stroke();
+  g.strokeStyle = 'rgba(220,236,241,.55)'; g.lineWidth = 5; g.beginPath(); g.arc(0,0,267,0,Math.PI*2); g.stroke();
+  g.strokeStyle = '#091722'; g.lineWidth = 10; g.beginPath(); g.arc(0,0,316,0,Math.PI*2); g.stroke();
+  // Segmented outer hull plates.
+  for (let i=0;i<36;i++) {
+    const a=i/36*Math.PI*2; g.save(); g.rotate(a);
+    roundRect(267,-18,57,36,6,i%3===0?'#697e8b':'#293f4c','#0a1720',3);
+    g.fillStyle=i%4===0?'#58d8ff':'#8ba0a9'; g.fillRect(304,-3,9,6);
+    g.fillStyle='rgba(220,239,244,.34)'; g.fillRect(273,-12,34,2);
+    g.restore();
+  }
+  // Radial docking spurs and cargo gantries.
+  for (let i=0;i<10;i++) {
+    const a=i/10*Math.PI*2; g.save(); g.rotate(a);
+    g.fillStyle='#132532'; g.strokeStyle='#7d9099'; g.lineWidth=4;
+    g.beginPath(); g.moveTo(112,-18); g.lineTo(255,-24); g.lineTo(285,-13); g.lineTo(285,13); g.lineTo(255,24); g.lineTo(112,18); g.closePath(); g.fill(); g.stroke();
+    roundRect(180,-29,72,58,8,steel,'#0c1822',4);
+    roundRect(190,-20,52,40,5,'#182c39','#8198a4',2);
+    for (let j=0;j<7;j++) { g.fillStyle=j%2?'#53cfff':'#9feeff'; g.fillRect(194+j*7,-14,3,5); g.fillRect(194+j*7,9,3,5); }
+    roundRect(252,-15,43,30,5,'#293c47','#9aabb4',2);
+    g.fillStyle='#f0bd74'; g.fillRect(261,-7,7,14); g.fillStyle='#53d5ff'; g.fillRect(278,-5,9,10);
+    g.restore();
+  }
+  // Inner reactor ring.
+  g.strokeStyle='#0a1823'; g.lineWidth=38; g.beginPath(); g.arc(0,0,145,0,Math.PI*2); g.stroke();
+  g.strokeStyle=metal; g.lineWidth=28; g.beginPath(); g.arc(0,0,145,0,Math.PI*2); g.stroke();
+  g.strokeStyle='rgba(91,214,255,.8)'; g.lineWidth=5; g.beginPath(); g.arc(0,0,126,0,Math.PI*2); g.stroke();
+  // Core habitat modules arranged around the central command dome.
+  for (let i=0;i<8;i++) {
+    const a=i/8*Math.PI*2; g.save(); g.rotate(a);
+    roundRect(91,-34,86,68,12,steel,'#0a1721',4);
+    roundRect(105,-25,54,50,8,'#1a2e3b','#9cabb2',2);
+    g.fillStyle='#79dfff'; g.fillRect(111,-16,39,5); g.fillRect(111,11,39,5);
+    g.fillStyle='#ffbd73'; g.fillRect(100,-5,6,10);
+    g.restore();
+  }
+  // Central command core and hangar decks.
+  const core=g.createRadialGradient(-34,-42,10,0,0,106); core.addColorStop(0,'#9babb4'); core.addColorStop(.25,'#4e6471'); core.addColorStop(.7,'#162a38'); core.addColorStop(1,'#07131d');
+  g.fillStyle=core; g.strokeStyle='#a5b8c2'; g.lineWidth=5; g.beginPath(); g.arc(0,0,96,0,Math.PI*2); g.fill(); g.stroke();
+  g.fillStyle='#0c1e2c'; g.strokeStyle='#55cfff'; g.lineWidth=4; g.beginPath(); g.arc(0,0,57,0,Math.PI*2); g.fill(); g.stroke();
+  const reactor=g.createRadialGradient(-10,-12,1,0,0,39); reactor.addColorStop(0,'#f3ffff'); reactor.addColorStop(.35,'#6be1ff'); reactor.addColorStop(1,'rgba(39,155,216,.08)');
+  g.fillStyle=reactor; g.beginPath(); g.arc(0,0,39,0,Math.PI*2); g.fill();
+  // Small antennae, radiators, landing lights and service markings.
+  for (let i=0;i<60;i++) {
+    const a=i/60*Math.PI*2; const r=292 + (i%2?7:-7);
+    g.fillStyle=i%5===0?'#ffcd83':'#8fe7ff'; g.beginPath(); g.arc(Math.cos(a)*r,Math.sin(a)*r,i%5===0?3:1.6,0,Math.PI*2); g.fill();
+  }
+  g.restore();
+  // Soft atmospheric shadow and scale cues, baked once into the sprite.
+  const shade=g.createRadialGradient(c-85,c-120,80,c,c,405); shade.addColorStop(0,'rgba(255,255,255,.03)'); shade.addColorStop(.72,'rgba(0,0,0,0)'); shade.addColorStop(1,'rgba(0,0,0,.5)');
+  g.fillStyle=shade; g.fillRect(0,0,size,size);
+  baseSpriteCache=image; return image;
+}
+
+function drawSafeZone(camera) {
+  if (!state?.safeZone) return;
+  const z = state.safeZone, p = worldToScreen(z.x, z.y, camera);
+  const r = z.radius;
+  if (p.x < -r-40 || p.y < -r-40 || p.x > canvasW+r+40 || p.y > canvasH+r+40) return;
+  ctx.save();
+  const area = ctx.createRadialGradient(p.x,p.y,Math.max(1,r*.48),p.x,p.y,r);
+  area.addColorStop(0,'rgba(29,128,185,.035)'); area.addColorStop(1,'rgba(47,166,224,.095)');
+  ctx.fillStyle=area; ctx.beginPath(); ctx.arc(p.x,p.y,r,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='rgba(77,205,255,.68)'; ctx.lineWidth=3; ctx.setLineDash([15,10]);
+  ctx.beginPath(); ctx.arc(p.x,p.y,r,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle='rgba(153,231,255,.38)'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.arc(p.x,p.y,z.baseRadius,0,Math.PI*2); ctx.stroke();
+  ctx.fillStyle='rgba(180,239,255,.9)'; ctx.font='bold 11px IBM Plex Mono, monospace'; ctx.textAlign='center';
+  ctx.fillText('СЕЙФ-ЗОНА · БАЗА ГЕЛИОС',p.x,p.y-r+24);
+  ctx.restore();
+}
+
+function drawStation(s, camera) {
+  const p = worldToScreen(s.x, s.y, camera);
+  if (s.base) {
+    if (p.x < -390 || p.y < -390 || p.x > canvasW + 390 || p.y > canvasH + 390) return;
+    const base = getBaseSprite();
+    ctx.drawImage(base, p.x - 315, p.y - 315, 630, 630);
+    ctx.textAlign = 'center'; ctx.font = 'bold 13px IBM Plex Mono, monospace'; ctx.fillStyle = '#d7f5ff';
+    ctx.fillText('БАЗА ГЕЛИОС', p.x, p.y + 335);
+    return;
+  }
+  if (p.x < -140 || p.y < -140 || p.x > canvasW + 140 || p.y > canvasH + 140) return;
+  const t = performance.now() * 0.00006;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.strokeStyle = `${s.color}32`; ctx.lineWidth = 1; ctx.setLineDash([6, 8]);
+  ctx.beginPath(); ctx.arc(0, 0, 106, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+  ctx.strokeStyle = `${s.color}92`; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0, 0, 54, 0, Math.PI * 2); ctx.stroke();
+  ctx.rotate(t);
+  for (let i = 0; i < 6; i++) {
+    ctx.rotate(Math.PI / 3);
+    ctx.fillStyle = '#263d4d'; ctx.strokeStyle = `${s.color}a0`; ctx.lineWidth = 1;
+    ctx.fillRect(59, -8, 24, 16); ctx.strokeRect(59, -8, 24, 16);
+    ctx.fillStyle = s.color; ctx.fillRect(65, -2, 12, 4);
+  }
+  ctx.rotate(-t);
+  ctx.fillStyle = '#0a1a2a'; ctx.strokeStyle = s.color; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-29, -23); ctx.lineTo(22, -23); ctx.lineTo(38, -7); ctx.lineTo(38, 7); ctx.lineTo(22, 23); ctx.lineTo(-29, 23); ctx.lineTo(-40, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = `${s.color}66`; ctx.fillRect(-20, -8, 40, 16);
+  ctx.fillStyle = '#e4faff'; ctx.fillRect(-9, -3, 18, 6);
+  ctx.restore();
+  ctx.fillStyle = '#b7cbd7'; ctx.font = '9px IBM Plex Mono, monospace'; ctx.textAlign = 'center'; ctx.fillText(stationNames[s.id] || s.name, p.x, p.y + 84);
+}
+
+
+function renderMenuBasePreview() {
+  const preview = $('menu-base-preview');
+  if (!preview) return;
+  const g = preview.getContext('2d');
+  const w = preview.width, h = preview.height;
+  g.clearRect(0, 0, w, h);
+  const glow = g.createRadialGradient(w*.52,h*.5,20,w*.52,h*.5,w*.48);
+  glow.addColorStop(0,'rgba(39,165,226,.23)'); glow.addColorStop(.52,'rgba(23,105,159,.10)'); glow.addColorStop(1,'rgba(0,0,0,0)');
+  g.fillStyle = glow; g.fillRect(0,0,w,h);
+  g.save();
+  g.translate(w*.52,h*.5);
+  g.strokeStyle='rgba(87,207,255,.55)'; g.lineWidth=7; g.beginPath(); g.arc(0,0,344,0,Math.PI*2); g.stroke();
+  g.strokeStyle='rgba(169,236,255,.22)'; g.lineWidth=2; g.setLineDash([12,10]); g.beginPath(); g.arc(0,0,360,0,Math.PI*2); g.stroke(); g.setLineDash([]);
+  g.restore();
+  const base = getBaseSprite();
+  g.globalAlpha = .95;
+  g.drawImage(base, 70, 70, 660, 660);
+  g.globalAlpha = 1;
+}
+
+function seededRandom(seed) {
+  let value = (Math.floor(seed * 10000) + 1) >>> 0;
+  return () => { value = (value * 1664525 + 1013904223) >>> 0; return value / 4294967296; };
+}
+
+function getAsteroidSprite(a) {
+  if (asteroidSpriteCache.has(a.id)) return asteroidSpriteCache.get(a.id);
+  const r = a.r;
+  const pad = 14;
+  const size = Math.max(64, Math.ceil((r + pad) * 2));
+  const sprite = document.createElement('canvas');
+  sprite.width = sprite.height = size;
+  const g = sprite.getContext('2d');
+  const center = size / 2;
+  if (asteroidTexture.complete && asteroidTexture.naturalWidth) {
+    const scale = size * .96 / Math.max(asteroidTexture.naturalWidth, asteroidTexture.naturalHeight);
+    const w = asteroidTexture.naturalWidth * scale;
+    const h = asteroidTexture.naturalHeight * scale;
+    // Each body is baked once; the live renderer only draws this cached texture.
+    g.save();
+    g.translate(center, center);
+    g.rotate((a.seed || 0) * .013);
+    g.drawImage(asteroidTexture, -w / 2, -h / 2, w, h);
+    g.restore();
+  } else {
+    // Lightweight fallback while the realistic texture loads.
+    const random = seededRandom(a.seed);
+    const points = 13;
+    const radii = Array.from({ length: points }, () => r * (0.72 + random() * 0.28));
+    g.beginPath();
+    for (let i = 0; i < points; i++) {
+      const angle = i / points * Math.PI * 2;
+      const x = center + Math.cos(angle) * radii[i], y = center + Math.sin(angle) * radii[i];
+      if (!i) g.moveTo(x, y); else g.lineTo(x, y);
+    }
+    g.closePath();
+    const rock = g.createRadialGradient(center-r*.34,center-r*.38,r*.06,center,center,r*1.12);
+    rock.addColorStop(0,'#9aabb1'); rock.addColorStop(.3,'#596c78'); rock.addColorStop(.75,'#2b3945'); rock.addColorStop(1,'#10151b');
+    g.fillStyle = rock; g.fill(); g.strokeStyle = 'rgba(173,197,208,.42)'; g.lineWidth = 1.4; g.stroke();
+  }
+  if (asteroidSpriteCache.size > 100) asteroidSpriteCache.clear();
+  asteroidSpriteCache.set(a.id, sprite);
+  return sprite;
+}
+function drawAsteroid(a, camera) {
+  const p = worldToScreen(a.x, a.y, camera);
+  const r = a.r;
+  if (p.x < -r - 20 || p.y < -r - 20 || p.x > canvasW + r + 20 || p.y > canvasH + r + 20) return;
+  const sprite = getAsteroidSprite(a);
+  const spin = ((a.seed || 0) % 2 ? 1 : -1) * performance.now() * .000012;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(spin);
+  ctx.drawImage(sprite, -sprite.width / 2, -sprite.height / 2);
+  ctx.restore();
+  if (a.hp < a.maxHp) {
+    ctx.fillStyle = 'rgba(0,0,0,.62)'; ctx.fillRect(p.x - 19, p.y + r + 6, 38, 3);
+    ctx.fillStyle = '#d7b17b'; ctx.fillRect(p.x - 19, p.y + r + 6, 38 * a.hp / a.maxHp, 3);
+  }
+}
+
+function hullPoints(shape) {
+  const shapes = {
+    needle: [[116,64],[91,52],[52,47],[18,55],[38,64],[18,73],[52,81],[91,76]],
+    bulwark: [[112,64],[88,45],[57,35],[23,42],[10,56],[29,64],[10,72],[23,86],[57,93],[88,83]],
+    engineer: [[111,64],[85,48],[55,43],[35,49],[15,48],[26,64],[15,80],[35,79],[55,85],[85,80]],
+    plasma: [[117,64],[88,53],[65,34],[53,53],[22,44],[38,64],[22,84],[53,75],[65,94],[88,75]],
+    bomber: [[111,64],[87,48],[60,43],[48,34],[35,47],[18,50],[28,64],[18,78],[35,81],[48,94],[60,85],[87,80]]
+  };
+  return shapes[shape] || shapes.needle;
+}
+
+function createShipSprite(hullId, enemy = false, enemyType = 'scout') {
+  const spec = SHIPS[hullId] || SHIPS.fast;
+  const sprite = document.createElement('canvas');
+  sprite.width = sprite.height = 128;
+  const g = sprite.getContext('2d');
+  const color = enemy ? (enemyType === 'raider' ? '#ff8b79' : '#f06e88') : spec.color;
+  const accent = enemy ? '#ffe4dc' : spec.accent;
+  const points = enemy ? hullPoints(enemyType === 'raider' ? 'bomber' : 'needle') : hullPoints(spec.shape);
+  const pathPolygon = (arr, inset = 0) => {
+    g.beginPath();
+    arr.forEach(([x, y], i) => {
+      const xx = 64 + (x - 64) * (1 - inset);
+      const yy = 64 + (y - 64) * (1 - inset);
+      if (i === 0) g.moveTo(xx, yy); else g.lineTo(xx, yy);
+    });
+    g.closePath();
+  };
+  // Engine flare and metallic hull are pre-rendered to keep the live frame cheap.
+  const flare = g.createRadialGradient(25, 64, 1, 25, 64, 28);
+  flare.addColorStop(0, `${color}cc`); flare.addColorStop(.28, `${color}66`); flare.addColorStop(1, `${color}00`);
+  g.fillStyle = flare; g.beginPath(); g.ellipse(27, 64, 23, 12, 0, 0, Math.PI * 2); g.fill();
+  const hullGradient = g.createLinearGradient(64, 28, 64, 100);
+  hullGradient.addColorStop(0, '#b7c6ce'); hullGradient.addColorStop(.13, '#526877'); hullGradient.addColorStop(.44, '#1b3040'); hullGradient.addColorStop(.72, '#0b1928'); hullGradient.addColorStop(1, '#405562');
+  pathPolygon(points); g.fillStyle = hullGradient; g.fill();
+  g.strokeStyle = color; g.lineWidth = 2.2; g.stroke();
+  pathPolygon(points, .14); g.strokeStyle = 'rgba(224,241,247,.34)'; g.lineWidth = 1; g.stroke();
+  // Armour plates / ribs.
+  g.strokeStyle = 'rgba(205,224,233,.34)'; g.lineWidth = 1.2;
+  g.beginPath(); g.moveTo(40, 56); g.lineTo(73, 48); g.lineTo(96, 59); g.moveTo(40, 72); g.lineTo(73, 80); g.lineTo(96, 69); g.stroke();
+  g.strokeStyle = `${color}9c`; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(46, 64); g.lineTo(104, 64); g.moveTo(58, 48); g.lineTo(58, 80); g.stroke();
+  // Cockpit / sensor glass.
+  const glass = g.createLinearGradient(75, 48, 96, 75);
+  glass.addColorStop(0, '#e8ffff'); glass.addColorStop(.25, color); glass.addColorStop(.7, '#173d58'); glass.addColorStop(1, '#071523');
+  g.fillStyle = glass; g.strokeStyle = accent; g.lineWidth = 1.1;
+  g.beginPath(); g.moveTo(77, 55); g.lineTo(98, 60); g.lineTo(98, 68); g.lineTo(77, 73); g.lineTo(70, 64); g.closePath(); g.fill(); g.stroke();
+  // Engine nozzles, metallic highlights and small running lights.
+  for (const y of [55, 73]) {
+    g.fillStyle = '#0a1420'; g.strokeStyle = 'rgba(187,218,230,.58)'; g.lineWidth = 1;
+    g.beginPath(); g.ellipse(29, y, 9, 5, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = color; g.beginPath(); g.ellipse(26, y, 4, 2.5, 0, 0, Math.PI * 2); g.fill();
+  }
+  g.fillStyle = accent;
+  for (const y of [43, 85]) { g.beginPath(); g.arc(49, y, 1.5, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = color; g.fillRect(107, 62, 8, 4);
+  if (!enemy && hullId === 'pigamar') {
+    g.fillStyle = '#c1813e'; g.strokeStyle = accent; g.lineWidth = 1;
+    g.fillRect(48, 25, 17, 7); g.strokeRect(48, 25, 17, 7);
+    g.fillRect(48, 96, 17, 7); g.strokeRect(48, 96, 17, 7);
+  }
+  if (!enemy && hullId === 'repair') {
+    g.strokeStyle = '#b5ffdf'; g.lineWidth = 1.5;
+    g.beginPath(); g.arc(64, 64, 17, 0, Math.PI * 2); g.stroke();
+  }
+  if (!enemy && hullId === 'aegis') {
+    g.strokeStyle = '#c9e2ff'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(56, 27); g.lineTo(64, 20); g.lineTo(72, 27); g.stroke();
+  }
+  return sprite;
+}
+
+function getShipSprite(hullId, enemy = false, enemyType = 'scout') {
+  if (!enemy) {
+    const real = shipImageCache[hullId];
+    if (real?.complete && real.naturalWidth > 0) return real;
+  }
+  const key = `${enemy ? 'enemy-' + enemyType : hullId}`;
+  if (!shipSpriteCache.has(key)) shipSpriteCache.set(key, createShipSprite(hullId, enemy, enemyType));
+  return shipSpriteCache.get(key);
+}
+
+function drawShip(entity, camera, enemy = false) {
+  const p = worldToScreen(entity.x, entity.y, camera);
+  if (p.x < -75 || p.y < -75 || p.x > canvasW + 75 || p.y > canvasH + 75) return;
+  const hullId = enemy ? 'fast' : (entity.hullId || 'fast');
+  const enemyType = enemy ? entity.type : 'scout';
+  const spec = enemy ? null : (SHIPS[hullId] || SHIPS.fast);
+  const sprite = getShipSprite(hullId, enemy, enemyType);
+  const speed = Math.hypot(entity.vx || 0, entity.vy || 0);
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(entity.angle || 0);
+  if (speed > 24) {
+    const len = Math.min(42, 12 + speed * .055);
+    ctx.globalAlpha = .52;
+    ctx.fillStyle = enemy ? '#ff7581' : spec.color;
+    ctx.beginPath(); ctx.moveTo(-25, -4); ctx.lineTo(-25 - len, 0); ctx.lineTo(-25, 4); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  const sw = sprite.naturalWidth || sprite.width, sh = sprite.naturalHeight || sprite.height;
+  const realAsset = !enemy && Boolean(sprite.naturalWidth);
+  const scale = realAsset ? Math.min(126 / sw, 94 / sh) : 86 / Math.max(sw, sh);
+  const dw = sw * scale, dh = sh * scale;
+  ctx.drawImage(sprite, -dw / 2, -dh / 2, dw, dh);
+  ctx.restore();
+  if (entity.name) {
+    ctx.textAlign = 'center'; ctx.font = '10px Manrope, sans-serif'; ctx.fillStyle = enemy ? '#ff9eaa' : (spec?.color || entity.color || '#9feaff');
+    ctx.fillText(entity.name, p.x, p.y - (enemy ? 36 : 58));
+  }
+  if (enemy) {
+    ctx.fillStyle = 'rgba(0,0,0,.58)'; ctx.fillRect(p.x - 18, p.y - 28, 36, 3);
+    ctx.fillStyle = '#ff8997'; ctx.fillRect(p.x - 18, p.y - 28, 36 * Math.max(0, entity.hp / entity.maxHp), 3);
+  }
+}
+
+function drawBullet(b, camera) {
+  const p = worldToScreen(b.x, b.y, camera);
+  if (p.x < -24 || p.y < -24 || p.x > canvasW + 24 || p.y > canvasH + 24) return;
+  const starMissile = b.kind === 'star-missile';
+  const missile = b.kind === 'missile' || starMissile;
+  const plasma = b.kind === 'plasma';
+  const tier = Number(b.weaponLevel) || 1;
+  const color = b.team === 'enemy' ? '#ff778e' : weaponTierColor(tier);
+  const angle = Math.atan2(b.vy || 0, b.vx || 0);
+  const pulse = .78 + .22 * Math.sin(performance.now() * .018 + (b.x || 0) * .03);
+  const len = missile ? (starMissile ? 23 : 19) : plasma ? 14 : 11;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(angle);
+  ctx.globalAlpha = .72 * pulse;
+  const trail = ctx.createLinearGradient(-len * 2.8, 0, 4, 0);
+  trail.addColorStop(0, 'rgba(0,0,0,0)'); trail.addColorStop(.55, `${color}66`); trail.addColorStop(1, color);
+  ctx.strokeStyle = trail; ctx.lineWidth = missile ? 5 : 3;
+  ctx.beginPath(); ctx.moveTo(-len * 2.8, 0); ctx.lineTo(1, 0); ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = color;
+  if (starMissile) {
+    // A red five-point warhead appears at weapon tier 5.
+    const rotation = performance.now() * .006;
+    ctx.rotate(rotation);
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5;
+      const radius = i % 2 === 0 ? 9 : 4;
+      const x = Math.cos(a) * radius, y = Math.sin(a) * radius;
+      if (!i) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#ffd8d8'; ctx.lineWidth = 1.1; ctx.stroke();
+    ctx.fillStyle = '#fff1f1'; ctx.beginPath(); ctx.arc(0,0,1.8,0,Math.PI*2); ctx.fill();
+  } else if (missile) {
+    ctx.beginPath(); ctx.moveTo(10,0); ctx.lineTo(-7,-4.6); ctx.lineTo(-4,-1.2); ctx.lineTo(-9,0); ctx.lineTo(-4,1.2); ctx.lineTo(-7,4.6); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#d9f7ff'; ctx.fillRect(-3,-1.1,7,2.2);
+    ctx.fillStyle = `${color}bb`; ctx.beginPath(); ctx.moveTo(-7,-2.5); ctx.lineTo(-14,-5); ctx.lineTo(-11,0); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-7,2.5); ctx.lineTo(-14,5); ctx.lineTo(-11,0); ctx.closePath(); ctx.fill();
+  } else {
+    const radius = plasma ? 4.1 : 3.1;
+    const glow = ctx.createRadialGradient(0,0,1,0,0,radius*3.4);
+    glow.addColorStop(0, '#ffffff'); glow.addColorStop(.25, color); glow.addColorStop(1, `${color}00`);
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0,0,radius*3.4,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#f4fdff'; ctx.beginPath(); ctx.arc(0,0,radius*.7,0,Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawRadar(now) {
+  if (!state || now - lastRadarDraw < 150) return;
+  lastRadarDraw = now;
+  const w = radar.width, h = radar.height;
+  rctx.clearRect(0, 0, w, h);
+  rctx.fillStyle = '#071523'; rctx.fillRect(0, 0, w, h);
+  rctx.strokeStyle = 'rgba(110,166,196,.14)';
+  for (let i = 1; i < 4; i++) { rctx.beginPath(); rctx.moveTo(i * w / 4, 0); rctx.lineTo(i * w / 4, h); rctx.moveTo(0, i * h / 4); rctx.lineTo(w, i * h / 4); rctx.stroke(); }
+  if (state.safeZone) { rctx.strokeStyle = 'rgba(70,197,245,.5)'; rctx.lineWidth = 1; rctx.beginPath(); rctx.arc(state.safeZone.x / state.world.width * w, state.safeZone.y / state.world.height * h, state.safeZone.radius / state.world.width * w, 0, Math.PI * 2); rctx.stroke(); }
+  for (const s of state.stations) { const x = s.x / state.world.width * w, y = s.y / state.world.height * h; rctx.fillStyle = s.base ? '#72e2ff' : '#ffca70'; rctx.fillRect(x - (s.base?4:3), y - (s.base?4:3), s.base?8:6, s.base?8:6); }
+  for (const e of state.enemies) { const x = e.x / state.world.width * w, y = e.y / state.world.height * h; rctx.fillStyle = '#ff778b'; rctx.beginPath(); rctx.arc(x, y, 2, 0, Math.PI * 2); rctx.fill(); }
+  for (const p of state.players) { const x = p.x / state.world.width * w, y = p.y / state.world.height * h; rctx.fillStyle = p.id === session?.player ? '#8aefff' : p.color; rctx.beginPath(); rctx.arc(x, y, p.id === session?.player ? 3.6 : 2.8, 0, Math.PI * 2); rctx.fill(); }
+}
+
+function draw(now) {
+  if (!state || !session) return;
+  const me = selfPlayer();
+  if (!me) return;
+  const visualMe = predict(me);
+  const camera = { x: visualMe.x, y: visualMe.y };
+  drawBackground(camera);
+  drawSafeZone(camera);
+  for (const s of state.stations) drawStation(s, camera);
+  for (const a of state.asteroids) drawAsteroid(a, camera);
+  for (const b of state.bullets) drawBullet(predict(b, .1), camera);
+  for (const e of state.enemies) drawShip(predict(e), camera, true);
+  for (const p of state.players) {
+    if (p.hp <= 0) continue;
+    drawShip(predict(p), camera, false);
+  }
+  // Reticle.
+  ctx.strokeStyle = 'rgba(177,239,255,.82)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(mouse.x, mouse.y, 9, 0, Math.PI * 2); ctx.moveTo(mouse.x - 15, mouse.y); ctx.lineTo(mouse.x - 5, mouse.y); ctx.moveTo(mouse.x + 5, mouse.y); ctx.lineTo(mouse.x + 15, mouse.y); ctx.moveTo(mouse.x, mouse.y - 15); ctx.lineTo(mouse.x, mouse.y - 5); ctx.moveTo(mouse.x, mouse.y + 5); ctx.lineTo(mouse.x, mouse.y + 15); ctx.stroke();
+  drawRadar(now);
+}
+
+function updatePerformance(now) {
+  if (lastFrameAt) {
+    const dt = now - lastFrameAt;
+    frameMsAverage = frameMsAverage * .9 + dt * .1;
+    if (dt > 24) { slowWindowFrames++; goodWindowFrames = 0; }
+    else if (dt < 18) { goodWindowFrames++; slowWindowFrames = Math.max(0, slowWindowFrames - 1); }
+  }
+  lastFrameAt = now;
+  fpsFrames++;
+  if (!fpsWindowAt) fpsWindowAt = now;
+  if (now - fpsWindowAt >= 1000) {
+    $('fps-display').textContent = `${Math.round(fpsFrames * 1000 / (now - fpsWindowAt))} FPS`;
+    fpsFrames = 0; fpsWindowAt = now;
+    if (slowWindowFrames > 48 && qualityScale > .88) {
+      qualityScale = Math.max(.88, qualityScale - .12);
+      slowWindowFrames = 0; resize();
+    } else if (goodWindowFrames > 280 && qualityScale < Math.min(window.devicePixelRatio || 1, 1.25)) {
+      qualityScale = Math.min(Math.min(window.devicePixelRatio || 1, 1.25), qualityScale + .06);
+      goodWindowFrames = 0; resize();
+    }
+  }
+}
+
+function frame(now) {
+  if (!session) return;
+  updatePerformance(now);
+  syncState(now);
+  draw(now);
+  requestAnimationFrame(frame);
+}
+
+window.addEventListener('beforeunload', () => {
+  if (session && navigator.sendBeacon) {
+    navigator.sendBeacon('/api/leave', new Blob([JSON.stringify(session)], { type: 'application/json' }));
+  }
+});
+
+
+// The hangar scene uses the same cached station model as the live sector.
+renderMenuBasePreview();
+spaceBackground.addEventListener('load', renderMenuBasePreview);

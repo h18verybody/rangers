@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#07111e" />
+  <title>Предел — Свободные рейнджеры</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="join-screen" class="join-screen">
+    <div class="join-backdrop"></div>
+    <div class="menu-shell">
+      <header class="menu-header">
+        <div class="menu-brand">
+          <span class="brand-mark"><span class="brand-orbit"></span><span class="brand-star">✦</span></span>
+          <div>
+            <p class="eyebrow">ГАЛАКТИЧЕСКАЯ ВЕРФЬ · ДОК 07</p>
+            <h1>ПРЕДЕЛ <span>/</span> <em>СВОБОДНЫЕ РЕЙНДЖЕРЫ</em></h1>
+          </div>
+        </div>
+        <div class="menu-header-status"><span class="live-dot"></span> СВОБОДНЫЙ КОСМОС <i>·</i> SOLO / CO-OP ДО 8 ПИЛОТОВ</div>
+        <div class="menu-version-pill">0.5.1 <span>REALTIME BUILD</span></div>
+      </header>
+
+      <nav class="menu-nav" aria-label="Главное меню">
+        <div class="menu-section-title"><span>ГЛАВНЫЙ КОМАНДНЫЙ ПУНКТ</span><b>НАВИГАЦИЯ</b></div>
+        <button id="solo-button" class="menu-nav-button menu-nav-primary" type="button"><i>▶</i><span>Начать одиночную игру</span><b>↗</b></button>
+        <button id="create-room-button" class="menu-nav-button" type="button"><i>◈</i><span>Создать комнату</span><b>+</b></button>
+        <button id="connect-code-button" class="menu-nav-button" type="button"><i>⌕</i><span>Подключиться по коду</span><b>↗</b></button>
+        <button id="open-settings" class="menu-nav-button" type="button"><i>⚙</i><span>Настройки</span><b>›</b></button>
+        <button id="select-ship-button" class="menu-nav-button" type="button"><i>✦</i><span>Выбор корабля</span><b>›</b></button>
+        <div class="menu-nav-divider"></div>
+        <div class="menu-nav-note"><span>БАЗА ГЕЛИОС</span><p>Защитный купол активен. Пираты не могут проникнуть внутрь сейф-зоны.</p></div>
+        <div class="menu-nav-note menu-nav-note-muted"><span>УПРАВЛЕНИЕ</span><p><kbd>W</kbd> ускорение <kbd>S</kbd> тормоз <kbd>A</kbd><kbd>D</kbd> поворот. Мышь — только прицел.</p></div>
+      </nav>
+
+      <section class="menu-stage" aria-label="Космическая база и выбранный корабль">
+        <div class="menu-star-glow"></div>
+        <canvas id="menu-base-preview" width="800" height="800" aria-hidden="true"></canvas>
+        <div class="menu-shield-ring"></div>
+        <div class="menu-safe-label"><span>◈</span><b>БАЗА ГЕЛИОС</b><small>СЕЙФ-ЗОНА · ДОКИ ОТКРЫТЫ</small></div>
+        <img id="menu-ship-preview" class="menu-ship-hero" src="ship-fast.png" alt="Выбранный космический корабль" />
+        <div class="menu-stage-caption"><span>СЕКТОР ПОД КОНТРОЛЕМ</span><b>ВЫЛЕТ РАЗРЕШЁН</b></div>
+        <div class="menu-stage-vignette"></div>
+      </section>
+
+      <aside class="menu-pilot-panel">
+        <section class="menu-ship-profile">
+          <div class="menu-profile-top"><span class="eyebrow">ВЫБРАННЫЙ КОРПУС</span><span class="menu-status-tag">ГОТОВ</span></div>
+          <div class="menu-profile-hero">
+            <img id="menu-selected-ship-img" src="ship-fast.png" alt="" />
+            <div><h2 id="menu-ship-name">Перехватчик</h2><b id="menu-ship-bonus">+18% к скорости</b></div>
+          </div>
+          <p id="menu-ship-description" class="menu-ship-description">Облегчённая обшивка и форсажные каналы.</p>
+          <div id="ship-detail" class="ship-detail" aria-live="polite"></div>
+        </section>
+        <form id="join-form" class="menu-pilot-form">
+          <div class="menu-section-title"><span>ИДЕНТИФИКАЦИЯ</span><b>ПИЛОТ И СЕКТОР</b></div>
+          <label for="pilot-name">Позывной пилота</label>
+          <input id="pilot-name" maxlength="18" placeholder="Например, Космокот" autocomplete="nickname" />
+          <label for="room-code">Код комнаты <small>— пусто: создать новую</small></label>
+          <input id="room-code" maxlength="5" placeholder="НАПРИМЕР: K7Q2M" autocomplete="off" />
+          <button id="join-button" class="menu-connect-button" type="submit">Создать / подключиться <span>↗</span></button>
+          <p class="menu-form-hint">Оставь код пустым, чтобы создать кооперативный сектор, или введи код друга.</p>
+          <p id="join-error" class="error-line" aria-live="polite"></p>
+        </form>
+      </aside>
+
+      <section id="ship-selector" class="menu-ship-selector">
+        <div class="menu-ship-heading"><div class="menu-section-title"><span>АНГАР · ДОК 07</span><b>ВЫБЕРИ КОРАБЛЬ ДЛЯ ВЫЛЕТА</b></div><p>Пять корпусов · пять стилей боя</p></div>
+        <div id="ship-cards" class="ship-cards" aria-label="Выбор корпуса"></div>
+      </section>
+      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.1</span><span>NODE.JS SERVER · REALTIME MULTIPLAYER</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+    </div>
+    <div id="settings-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="settings-backdrop" data-close-settings></div>
+      <section class="settings-card">
+        <header class="settings-card-header"><div><span class="eyebrow">НАСТРОЙКИ СЕКТОРА</span><h2 id="settings-title">ПАРАМЕТРЫ БАЛАНСА</h2></div><button id="close-settings" class="settings-close" type="button" aria-label="Закрыть">×</button></header>
+        <p class="settings-description">Эти параметры применяются при создании новой комнаты. В чужой комнате действуют настройки её создателя.</p>
+        <label class="range-row" for="setting-mob-damage"><span><b>Урон мобов</b><output id="setting-mob-damage-value">0%</output></span><input id="setting-mob-damage" type="range" min="-50" max="50" step="5" value="0"></label>
+        <label class="range-row" for="setting-mob-hp"><span><b>ХП мобов</b><output id="setting-mob-hp-value">0%</output></span><input id="setting-mob-hp" type="range" min="-50" max="50" step="5" value="0"></label>
+        <label class="range-row" for="setting-reward"><span><b>Награда за мобов</b><output id="setting-reward-value">0%</output></span><input id="setting-reward" type="range" min="-50" max="50" step="5" value="0"></label>
+        <footer class="settings-actions"><button id="reset-settings" class="secondary-button" type="button">По умолчанию</button><button id="apply-settings" class="primary-button" type="button">Сохранить</button></footer>
+        <p id="settings-saved" class="settings-saved" aria-live="polite"></p>
+      </section>
+    </div>
+  </div>
+  <main id="game-screen" class="game-screen hidden">
+    <canvas id="game-canvas"></canvas>
+    <div class="top-bar">
+      <div class="game-brand"><span class="mini-mark">✦</span><span>ПРЕДЕЛ <i>/ рейнджеры</i></span></div>
+      <div class="sector-pill"><span class="live-dot"></span><span id="sector-name">СЕКТОР</span><b id="room-code-display">-----</b><button id="copy-room" title="Скопировать код комнаты">⧉</button></div>
+      <div class="top-actions"><span id="fps-display" class="fps-display">60 FPS</span><span id="player-count">1 / 8 ПИЛОТОВ</span><button id="leave-button" class="ghost-button">Покинуть сектор ↗</button></div>
+    </div>
+
+    <section class="hud-left">
+      <div class="hud-card pilot-card">
+        <div class="card-label">ВАШ КОРАБЛЬ <span id="ship-state">В ПОЛЁТЕ</span></div>
+        <div class="pilot-name-line"><strong id="hud-name">Пилот</strong><span id="ship-level">ПЕРЕХВАТЧИК</span></div>
+        <div id="hull-bonus" class="hull-bonus">БОНУС: +18% К СКОРОСТИ</div>
+        <div class="meter-label"><span>КОРПУС</span><b id="hp-value">100%</b></div>
+        <div class="meter"><div id="hp-fill" class="meter-fill hp-fill"></div></div>
+        <div class="meter-label"><span>ЩИТ</span><b id="shield-value">30 / 30</b></div>
+        <div class="meter"><div id="shield-fill" class="meter-fill shield-fill"></div></div>
+        <div class="meter-label boost-label"><span>ФОРСАЖ</span><b id="boost-value">100%</b></div>
+        <div class="meter"><div id="boost-fill" class="meter-fill boost-fill"></div></div>
+        <div id="safe-zone-status" class="safe-zone-status">СЕЙФ-ЗОНА БАЗЫ</div><div class="resources"><div><span>РУДА</span><b id="ore-value">0</b></div><div><span>КРЕДИТЫ</span><b id="credits-value">120</b></div><div><span>ПОБЕДЫ</span><b id="kills-value">0</b></div></div>
+      </div>
+      <div class="hud-card objective-card">
+        <div class="card-label">ЗАДАЧИ СЕКТОРА <span class="wave-tag" id="wave-tag">ВОЛНА 1</span></div>
+        <p><b>01 / ПАТРУЛЬ</b> Уничтожай пиратов и собирай награды за головы.</p>
+        <p><b>02 / ДОБЫЧА</b> Расстреливай астероиды, чтобы добыть руду.</p>
+        <p><b>03 / ТОРГОВЛЯ</b> Вернись к станции и продай груз.</p>
+      </div>
+    </section>
+
+    <section class="hud-right">
+      <div class="hud-card radar-card"><div class="card-label">РАДАР <span>СЕКТОР 03</span></div><canvas id="radar" width="190" height="150"></canvas><div class="radar-legend"><span><i class="legend-player"></i> ВЫ</span><span><i class="legend-enemy"></i> ПИРАТЫ</span><span><i class="legend-station"></i> СТАНЦИИ</span></div></div>
+      <div class="hud-card leaderboard-card"><div class="card-label"><span id="crew-label">ЭКИПАЖ</span><span id="crew-total">01</span></div><div id="crew-list"></div></div>
+    </section>
+
+    <section id="station-panel" class="station-panel hidden">
+      <div class="station-head"><div><span class="card-label">СТАНЦИЯ ОБСЛУЖИВАНИЯ</span><h2 id="station-title">ГЕЛИОС</h2></div><span class="dock-indicator">● СТЫКОВКА ДОСТУПНА</span></div>
+      <div class="station-actions">
+        <button data-action="sell"><span class="action-key">1</span><b>Продать руду</b><small>12 кр. за единицу</small></button>
+        <button data-action="repair"><span class="action-key">2</span><b>Ремонт корпуса</b><small>0,7 кр. за 1% корпуса</small></button>
+        <button data-action="weapon"><span class="action-key">3</span><b>Улучшить орудия</b><small id="weapon-cost">180 кр. · ур. 2</small></button>
+        <button data-action="engine"><span class="action-key">4</span><b>Улучшить двигатель</b><small id="engine-cost">150 кр. · ур. 2</small></button>
+      </div>
+      <div class="weapon-tier-legend"><span>ЦВЕТ ВЫСТРЕЛОВ:</span><b style="--tier:#53dfff">1 · ГОЛУБОЙ</b><b style="--tier:#67f29a">2 · ЗЕЛЁНЫЙ</b><b style="--tier:#c18aff">3 · ФИОЛЕТОВЫЙ</b><b style="--tier:#ffb653">4 · ОРАНЖЕВЫЙ</b><b style="--tier:#ff3b4f">5 · КРАСНЫЙ</b></div>
+      <p class="station-hint">Нажимай 1–4 для покупки или действия без подтверждения. Внутри сейф-зоны оружие отключено, а пираты не могут нанести урон.</p>
+    </section>
+
+    <div class="bottom-left"><div class="control-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> движение / поворот <span>·</span> удерживай <kbd>W</kbd> для форсажа <span>·</span><kbd>МЫШЬ</kbd> направление огня</div></div>
+    <div class="bottom-right">
+      <div id="toast" class="toast" aria-live="polite"></div>
+      <div class="chat-box">
+        <div id="chat-messages" class="chat-messages"></div>
+        <form id="chat-form"><input id="chat-input" maxlength="180" placeholder="Сообщение экипажу…" autocomplete="off" /><button type="submit" title="Отправить">➤</button></form>
+      </div>
+    </div>
+    <div id="death-overlay" class="death-overlay hidden"><div><span>СИГНАЛ ПОТЕРЯН</span><h2>КОРАБЛЬ УНИЧТОЖЕН</h2><p id="respawn-text">Автоматическое восстановление…</p></div></div>
+  </main>
+  <script src="ships.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

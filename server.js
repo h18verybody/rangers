@@ -1,0 +1,590 @@
+'use strict';
+
+// Star Rangers Online — a small authoritative multiplayer space sandbox.
+// Uses only Node.js built-ins; no npm dependencies required.
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const SHIP_TYPES = require('./ships.js');
+
+const ROOT = __dirname;
+const PORT = Number(process.env.PORT || 8080);
+const HOST = process.env.HOST || '0.0.0.0';
+const WORLD = { width: 3200, height: 2400 };
+const MAX_PLAYERS = 8;
+const SAFE_ZONE = { x: 1600, y: 1200, radius: 520, baseRadius: 260 };
+const TICK_MS = 1000 / 30;
+const rooms = new Map();
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.ico': 'image/x-icon'
+};
+
+const STATION_SEEDS = [
+  { id: 'helios', name: 'БАЗА ГЕЛИОС', x: 1600, y: 1200, color: '#70d7ff', base: true },
+  { id: 'nadir', name: 'НАДИР', x: 2780, y: 520, color: '#9cf0bd' },
+  { id: 'vesta', name: 'ВЕСТА', x: 520, y: 1900, color: '#e5b7ff' }
+];
+
+const rand = (min, max) => min + Math.random() * (max - min);
+const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+const cleanText = (s, max) => String(s || '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, max);
+const makeId = () => crypto.randomBytes(8).toString('hex');
+const defaultSettings = () => ({ mobDamage: 0, mobHp: 0, reward: 0 });
+const sanitizeSettings = (value = {}) => ({
+  mobDamage: Math.round(clamp(Number(value.mobDamage) || 0, -50, 50)),
+  mobHp: Math.round(clamp(Number(value.mobHp) || 0, -50, 50)),
+  reward: Math.round(clamp(Number(value.reward) || 0, -50, 50))
+});
+const isInsideSafeZone = (point) => dist2(point, SAFE_ZONE) <= SAFE_ZONE.radius * SAFE_ZONE.radius;
+function keepOutsideSafeZone(point, margin = 30) {
+  const dx = point.x - SAFE_ZONE.x, dy = point.y - SAFE_ZONE.y;
+  const d = Math.hypot(dx, dy) || 1;
+  if (d < SAFE_ZONE.radius + margin) {
+    const scale = (SAFE_ZONE.radius + margin) / d;
+    point.x = clamp(SAFE_ZONE.x + dx * scale, 35, WORLD.width - 35);
+    point.y = clamp(SAFE_ZONE.y + dy * scale, 35, WORLD.height - 35);
+  }
+  return point;
+}
+const roomCode = () => {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from({ length: 5 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
+};
+
+function createAsteroids(count = 56) {
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    out.push({
+      id: makeId(), x: rand(100, WORLD.width - 100), y: rand(100, WORLD.height - 100),
+      r: rand(22, 56), hp: 3, maxHp: 3, ore: Math.floor(rand(2, 6)), spin: rand(-0.7, 0.7), seed: rand(0, 1000)
+    });
+  }
+  return out;
+}
+
+function createRoom(code, mode = 'coop', settings = defaultSettings()) {
+  const stations = STATION_SEEDS.map(s => ({ ...s }));
+  const solo = mode === 'solo';
+  const room = {
+    code,
+    mode: solo ? 'solo' : 'coop',
+    settings: sanitizeSettings(settings),
+    safeZone: { ...SAFE_ZONE },
+    maxPlayers: solo ? 1 : MAX_PLAYERS,
+    started: false,
+    createdAt: Date.now(),
+    players: new Map(),
+    enemies: [],
+    asteroids: createAsteroids(),
+    bullets: [],
+    stations,
+    chat: [],
+    nextEnemyAt: Date.now() + 1800,
+    nextWaveAt: Date.now() + 5000,
+    lastSnapshotAt: 0,
+    worldTime: 0,
+    wave: 1
+  };
+  return room;
+}
+
+function spawnEnemy(room) {
+  const target = Array.from(room.players.values()).filter(p => p.hp > 0 && !isInsideSafeZone(p));
+  let x = rand(160, WORLD.width - 160), y = rand(160, WORLD.height - 160);
+  if (target.length) {
+    const p = target[Math.floor(Math.random() * target.length)];
+    const a = rand(0, Math.PI * 2), d = rand(650, 950);
+    x = clamp(p.x + Math.cos(a) * d, 80, WORLD.width - 80);
+    y = clamp(p.y + Math.sin(a) * d, 80, WORLD.height - 80);
+  }
+  const point = keepOutsideSafeZone({ x, y }, 250);
+  x = point.x; y = point.y;
+  const solo = room.mode === 'solo';
+  const type = Math.random() < (solo ? 0.16 : 0.24) ? 'raider' : 'scout';
+  const baseHp = type === 'raider' ? (solo ? 4 : 5) : 3;
+  const hp = Math.max(1, baseHp * (1 + room.settings.mobHp / 100));
+  room.enemies.push({
+    id: makeId(), type, x, y, vx: 0, vy: 0, angle: rand(0, Math.PI * 2),
+    hp, maxHp: hp,
+    speed: type === 'raider' ? (solo ? 90 : 105) : (solo ? 125 : 145), fireAt: Date.now() + rand(700, 2200),
+    radius: type === 'raider' ? 24 : 18
+  });
+}
+
+function spawnPlayer(room, name, hullId = 'fast') {
+  const hull = SHIP_TYPES[hullId] ? SHIP_TYPES[hullId] : SHIP_TYPES.fast;
+  const station = room.stations.find(s => s.base) || room.stations[0];
+  const id = makeId();
+  const a = rand(0, Math.PI * 2);
+  const spawnRadius = rand(90, 190);
+  const player = {
+    id, name, hullId: hull.id, x: station.x + Math.cos(a) * spawnRadius, y: station.y + Math.sin(a) * spawnRadius,
+    vx: 0, vy: 0, angle: a, hp: 100, maxHp: 100, shield: hull.stats.maxShield, maxShield: hull.stats.maxShield,
+    lastDamageAt: 0, boost: 100, ore: 0,
+    credits: 120, kills: 0, mined: 0, deaths: 0, weaponLevel: 1, engineLevel: 1,
+    color: hull.color,
+    input: { up: false, down: false, turnLeft: false, turnRight: false, boost: false, shoot: false, aimAngle: a },
+    lastSeen: Date.now(), fireAt: 0, respawnAt: 0, dockedAt: null,
+    notice: room.mode === 'solo' ? 'Одиночный сектор открыт. Уничтожайте пиратов, добывайте руду и улучшайте корабль.' : 'Добро пожаловать в сектор. Держитесь вместе!',
+    score: 0
+  };
+  room.players.set(id, player);
+  if (!room.started) {
+    const initialEnemies = room.mode === 'solo' ? 4 : 9;
+    for (let i = 0; i < initialEnemies; i++) spawnEnemy(room);
+    room.started = true;
+  }
+  room.chat.push({ id: makeId(), name: 'СИСТЕМА', text: `${name} подключился к сектору.`, ts: Date.now(), system: true });
+  room.chat = room.chat.slice(-40);
+  return player;
+}
+
+function nearestStation(room, player) {
+  let best = null, bestD = Infinity;
+  for (const s of room.stations) {
+    const d = dist2(s, player);
+    if (d < bestD) { bestD = d; best = s; }
+  }
+  const reach = best?.base ? 270 : 170;
+  return best && bestD <= reach * reach ? best : null;
+}
+
+function performAction(room, player, action) {
+  const station = nearestStation(room, player);
+  if (!station) return { ok: false, message: 'Подлетите ближе к станции (170 м), чтобы использовать сервисы.' };
+  if (action === 'sell') {
+    if (!player.ore) return { ok: false, message: 'В трюме пока нет руды.' };
+    const amount = player.ore;
+    const payment = amount * 12;
+    player.ore = 0;
+    player.credits += payment;
+    player.score += payment;
+    player.notice = `Сдано ${amount} ед. руды: +${payment} кр.`;
+    return { ok: true, message: player.notice };
+  }
+  if (action === 'repair') {
+    if (player.hp >= player.maxHp) return { ok: false, message: 'Корпус уже полностью исправен.' };
+    const missing = player.maxHp - player.hp;
+    const cost = Math.ceil(missing * 0.7);
+    if (player.credits < cost) return { ok: false, message: `Ремонт стоит ${cost} кр. Не хватает средств.` };
+    player.credits -= cost;
+    player.hp = player.maxHp;
+    player.notice = `Корпус восстановлен за ${cost} кр.`;
+    return { ok: true, message: player.notice };
+  }
+  if (action === 'weapon' || action === 'engine') {
+    const levelKey = action === 'weapon' ? 'weaponLevel' : 'engineLevel';
+    if (player[levelKey] >= 5) return { ok: false, message: 'Достигнут максимальный уровень улучшения.' };
+    const cost = (action === 'weapon' ? 180 : 150) * player[levelKey];
+    if (player.credits < cost) return { ok: false, message: `Улучшение стоит ${cost} кр. Не хватает средств.` };
+    player.credits -= cost;
+    player[levelKey]++;
+    const label = action === 'weapon' ? 'Орудийная система' : 'Двигатель';
+    player.notice = action === 'weapon' && player.hullId === 'pigamar' && player.weaponLevel === 5
+      ? 'Орудийная система: уровень 5. Запущен звёздный залп из 5 красных ракет!'
+      : `${label}: уровень ${player[levelKey]}.`;
+    return { ok: true, message: player.notice };
+  }
+  return { ok: false, message: 'Неизвестная команда.' };
+}
+
+function updateRoom(room, dt) {
+  const now = Date.now();
+  room.worldTime += dt;
+
+  // Remove abandoned pilots.
+  for (const [id, p] of room.players) {
+    if (now - p.lastSeen > 45000) {
+      room.players.delete(id);
+      room.chat.push({ id: makeId(), name: 'СИСТЕМА', text: `${p.name} потерял связь.`, ts: now, system: true });
+    }
+  }
+  if (!room.players.size) return;
+
+  // Keep the sector lively without overwhelming small groups.
+  const desiredEnemies = room.mode === 'solo'
+    ? Math.min(7, 4 + Math.floor(room.wave / 2))
+    : Math.min(20, 7 + room.players.size * 3 + Math.floor(room.wave / 2));
+  if (room.enemies.length < desiredEnemies && now >= room.nextEnemyAt) {
+    spawnEnemy(room);
+    room.nextEnemyAt = now + rand(900, 1800);
+  }
+  if (room.enemies.length === 0 && now >= room.nextWaveAt) {
+    room.wave = Math.min(12, room.wave + 1);
+    room.nextWaveAt = now + 12000;
+  }
+  if (room.asteroids.length < 48 && Math.random() < 0.012) {
+    room.asteroids.push(...createAsteroids(2));
+  }
+
+  for (const p of room.players.values()) {
+    if (p.hp <= 0) {
+      if (now >= p.respawnAt) {
+        const s = room.stations.find(station => station.base) || room.stations[0];
+        p.x = s.x + rand(-150, 150); p.y = s.y + rand(-150, 150);
+        p.vx = 0; p.vy = 0; p.hp = p.maxHp; p.shield = p.maxShield; p.lastDamageAt = 0; p.boost = 100;
+        p.ore = Math.floor(p.ore * 0.65);
+        p.notice = 'Корабль восстановлен на станции. Потеряно 35% груза.';
+      }
+      continue;
+    }
+    const i = p.input;
+    const hull = SHIP_TYPES[p.hullId] || SHIP_TYPES.fast;
+    // WASD-only flight: W/S thrust forward/back, A/D rotate the hull.
+    const turnRate = 2.65;
+    if (i.turnLeft) p.angle -= turnRate * dt;
+    if (i.turnRight) p.angle += turnRate * dt;
+    const forwardX = Math.cos(p.angle), forwardY = Math.sin(p.angle);
+    let ax = 0, ay = 0;
+    const boostActive = i.boost && p.boost > 0 && i.up;
+    const thrust = 235 * hull.stats.thrust * (boostActive ? 1.75 : 1) * (1 + (p.engineLevel - 1) * 0.11);
+    if (i.up) { ax += forwardX * thrust; ay += forwardY * thrust; }
+    if (i.down) { ax -= forwardX * 180; ay -= forwardY * 180; }
+    p.vx = (p.vx + ax * dt) * Math.pow(i.up || i.down ? 0.991 : 0.982, dt * 30);
+    p.vy = (p.vy + ay * dt) * Math.pow(i.up || i.down ? 0.991 : 0.982, dt * 30);
+    const maxSpeed = (boostActive ? 490 : 340) * hull.stats.speed;
+    const speed = Math.hypot(p.vx, p.vy);
+    if (speed > maxSpeed) { p.vx = p.vx / speed * maxSpeed; p.vy = p.vy / speed * maxSpeed; }
+    if (boostActive) p.boost = Math.max(0, p.boost - 32 * dt);
+    else p.boost = Math.min(100, p.boost + 13 * dt);
+    if (p.shield < p.maxShield && now - p.lastDamageAt > 1800) p.shield = Math.min(p.maxShield, p.shield + 8 * dt);
+    if (hull.stats.repairRate > 0 && p.hp < p.maxHp && now - p.lastDamageAt > 2600) {
+      p.hp = Math.min(p.maxHp, p.hp + hull.stats.repairRate * dt);
+    }
+    p.x = clamp(p.x + p.vx * dt, 28, WORLD.width - 28);
+    p.y = clamp(p.y + p.vy * dt, 28, WORLD.height - 28);
+
+    // Weapons and hostile projectiles are disabled inside the protected base perimeter.
+    if (i.shoot && !isInsideSafeZone(p) && now >= p.fireAt) {
+      const spread = p.weaponLevel >= 4 ? 0.035 : 0.018;
+      const aim = Number.isFinite(i.aimAngle) ? i.aimAngle : p.angle;
+      const a = aim + rand(-spread, spread);
+      const isMissile = hull.stats.missile;
+      const shotSpeed = isMissile ? 360 * (1 + 0.25 * (p.weaponLevel - 1)) : 690;
+      const damage = (isMissile ? 2.0 : (p.weaponLevel >= 5 ? 2 : 1)) * hull.stats.weaponDamage;
+      // Pigamar: levels 1-4 add one missile each and increase flight speed by 25% per level.
+      // Tier 5 fires five red star-shaped warheads in a wide starburst.
+      const missileCount = isMissile ? p.weaponLevel : 1;
+      const missileKind = isMissile && p.weaponLevel >= 5 ? 'star-missile' : 'missile';
+      for (let missileIndex = 0; missileIndex < missileCount; missileIndex++) {
+        const centered = missileIndex - (missileCount - 1) / 2;
+        const offset = missileCount === 1 ? 0 : centered * (p.weaponLevel >= 5 ? 0.19 : 0.12);
+        const aa = a + offset;
+        const sideOffset = missileCount === 1 ? 0 : centered * 8;
+        const perpendicularX = -Math.sin(aa), perpendicularY = Math.cos(aa);
+        room.bullets.push({ id: makeId(), owner: p.id, team: 'player', kind: isMissile ? missileKind : (p.hullId === 'myoplasma' ? 'plasma' : 'bolt'),
+          weaponLevel: p.weaponLevel, speed: shotSpeed,
+          x: p.x + Math.cos(aa) * 28 + perpendicularX * sideOffset, y: p.y + Math.sin(aa) * 28 + perpendicularY * sideOffset,
+          vx: p.vx * 0.25 + Math.cos(aa) * shotSpeed, vy: p.vy * 0.25 + Math.sin(aa) * shotSpeed,
+          life: isMissile ? 2.25 : 1.05, damage, radius: isMissile ? (p.weaponLevel >= 5 ? 8 : 6) : 4, angle: aa });
+      }
+      if (p.weaponLevel >= 3 && !isMissile) {
+        const side = 0.11;
+        for (const sign of [-1, 1]) {
+          const aa = a + sign * side;
+          room.bullets.push({ id: makeId(), owner: p.id, team: 'player', kind: 'bolt', weaponLevel: p.weaponLevel, x: p.x + Math.cos(aa) * 23, y: p.y + Math.sin(aa) * 23,
+            vx: p.vx * 0.25 + Math.cos(aa) * 650, vy: p.vy * 0.25 + Math.sin(aa) * 650,
+            life: 0.9, damage: hull.stats.weaponDamage, radius: 3, angle: aa });
+        }
+      }
+      const baseDelay = Math.max(100, 255 - p.weaponLevel * 22);
+      p.fireAt = now + baseDelay * hull.stats.fireDelay;
+    }
+  }
+
+  // Enemy steering and fire.
+  const livePlayers = Array.from(room.players.values()).filter(p => p.hp > 0 && !isInsideSafeZone(p));
+  for (const e of room.enemies) {
+    if (isInsideSafeZone(e)) keepOutsideSafeZone(e, 18);
+    if (!livePlayers.length) { e.vx *= 0.96; e.vy *= 0.96; continue; }
+    let target = livePlayers[0], dBest = dist2(e, target);
+    for (const p of livePlayers.slice(1)) { const d = dist2(e, p); if (d < dBest) { target = p; dBest = d; } }
+    const a = Math.atan2(target.y - e.y, target.x - e.x);
+    e.angle = a;
+    const d = Math.sqrt(dBest);
+    const move = d > 260 ? 1 : d < 170 ? -0.5 : 0.1;
+    e.vx = (e.vx + Math.cos(a) * e.speed * move * dt) * 0.985;
+    e.vy = (e.vy + Math.sin(a) * e.speed * move * dt) * 0.985;
+    const ev = Math.hypot(e.vx, e.vy);
+    if (ev > e.speed) { e.vx = e.vx / ev * e.speed; e.vy = e.vy / ev * e.speed; }
+    e.x = clamp(e.x + e.vx * dt, 40, WORLD.width - 40);
+    e.y = clamp(e.y + e.vy * dt, 40, WORLD.height - 40);
+    if (isInsideSafeZone(e)) {
+      keepOutsideSafeZone(e, 22);
+      const away = Math.atan2(e.y - SAFE_ZONE.y, e.x - SAFE_ZONE.x);
+      e.vx = Math.cos(away) * Math.max(e.speed * 0.55, Math.hypot(e.vx, e.vy));
+      e.vy = Math.sin(away) * Math.max(e.speed * 0.55, Math.hypot(e.vx, e.vy));
+    }
+    if (d < 720 && now >= e.fireAt && !isInsideSafeZone(target)) {
+      const spread = rand(-0.07, 0.07), aa = a + spread;
+      const baseDamage = room.mode === 'solo' ? (e.type === 'raider' ? 9 : 6) : (e.type === 'raider' ? 13 : 9);
+      const damage = Math.max(0.5, baseDamage * (1 + room.settings.mobDamage / 100));
+      room.bullets.push({ id: makeId(), owner: e.id, team: 'enemy', x: e.x + Math.cos(aa) * 23, y: e.y + Math.sin(aa) * 23,
+        vx: Math.cos(aa) * 420, vy: Math.sin(aa) * 420, life: 1.9, damage, radius: 5 });
+      e.fireAt = now + (e.type === 'raider' ? 1350 : 1750);
+    }
+  }
+
+  // Projectile movement and collisions.
+  const aliveBullets = [];
+  for (const b of room.bullets) {
+    if ((b.kind === 'missile' || b.kind === 'star-missile') && room.enemies.length) {
+      let target = null, best = 780 * 780;
+      for (const e of room.enemies) { const d = dist2(b, e); if (d < best) { best = d; target = e; } }
+      if (target) {
+        const desired = Math.atan2(target.y - b.y, target.x - b.x);
+        const current = Math.atan2(b.vy, b.vx);
+        const delta = Math.atan2(Math.sin(desired - current), Math.cos(desired - current));
+        const turn = clamp(delta, -2.7 * dt, 2.7 * dt);
+        const nextAngle = current + turn;
+        const homingSpeed = b.speed || Math.hypot(b.vx, b.vy);
+        b.vx = Math.cos(nextAngle) * homingSpeed; b.vy = Math.sin(nextAngle) * homingSpeed; b.angle = nextAngle;
+      }
+    }
+    b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+    if (b.life <= 0 || b.x < 0 || b.y < 0 || b.x > WORLD.width || b.y > WORLD.height) continue;
+    if (b.team === 'enemy' && isInsideSafeZone(b)) continue;
+    let hit = false;
+    if (b.team === 'player') {
+      for (const e of room.enemies) {
+        if (e.hp <= 0) continue;
+        const rr = e.radius + b.radius;
+        if (dist2(b, e) < rr * rr) {
+          e.hp -= b.damage;
+          hit = true;
+          if (e.hp <= 0) {
+            e.hp = 0;
+            const owner = room.players.get(b.owner);
+            if (owner) {
+              const baseReward = e.type === 'raider' ? 55 : 35;
+              const reward = Math.max(1, Math.round(baseReward * (1 + room.settings.reward / 100)));
+              owner.kills++; owner.credits += reward; owner.score += Math.round((e.type === 'raider' ? 90 : 55) * (1 + room.settings.reward / 100));
+              owner.notice = `Пират уничтожен: +${reward} кр.`;
+            }
+          }
+          break;
+        }
+      }
+      if (!hit) {
+        for (const rock of room.asteroids) {
+          if (rock._dead) continue;
+          const rr = rock.r + b.radius;
+          if (dist2(b, rock) < rr * rr) {
+            rock.hp -= b.damage;
+            hit = true;
+            if (rock.hp <= 0) {
+              const owner = room.players.get(b.owner);
+              if (owner) { owner.ore += rock.ore; owner.mined += rock.ore; owner.notice = `Добыто ${rock.ore} ед. руды.`; }
+              rock._dead = true;
+            }
+            break;
+          }
+        }
+      }
+    } else {
+      for (const p of room.players.values()) {
+        if (p.hp <= 0 || isInsideSafeZone(p)) continue;
+        const rr = 19 + b.radius;
+        if (dist2(b, p) < rr * rr) {
+          p.lastDamageAt = now;
+          const absorbed = Math.min(p.shield, b.damage);
+          p.shield -= absorbed;
+          p.hp -= Math.max(0, b.damage - absorbed);
+          p.notice = absorbed >= b.damage ? 'Щит поглотил попадание.' : `Попадание! Корпус: ${Math.max(0, Math.ceil(p.hp))}%`;
+          hit = true;
+          if (p.hp <= 0) { p.hp = 0; p.deaths++; p.respawnAt = now + 4200; p.notice = 'Корабль уничтожен. Автоматическое восстановление через 4 секунды.'; }
+          break;
+        }
+      }
+    }
+    if (!hit) aliveBullets.push(b);
+  }
+  room.bullets = aliveBullets;
+  room.enemies = room.enemies.filter(e => e.hp > 0);
+  room.asteroids = room.asteroids.filter(a => !a._dead);
+}
+
+function publicState(room, playerId) {
+  const me = room.players.get(playerId);
+  if (!me) return null;
+  const now = Date.now();
+  const players = Array.from(room.players.values()).map(p => ({
+    id: p.id, name: p.name, hullId: p.hullId, x: p.x, y: p.y, vx: p.vx, vy: p.vy, angle: p.angle,
+    hp: p.hp, maxHp: p.maxHp, shield: p.shield, maxShield: p.maxShield, boost: p.boost, ore: p.ore, credits: p.credits,
+    kills: p.kills, color: p.color, weaponLevel: p.weaponLevel, engineLevel: p.engineLevel,
+    score: p.score, deaths: p.deaths, respawnIn: p.hp <= 0 ? Math.max(0, p.respawnAt - now) : 0
+  }));
+  return {
+    room: room.code, mode: room.mode, maxPlayers: room.maxPlayers, world: WORLD, serverTime: now, wave: room.wave,
+    settings: room.settings, safeZone: room.safeZone,
+    me: { id: me.id, name: me.name, notice: me.notice, docked: Boolean(nearestStation(room, me)) },
+    players,
+    enemies: room.enemies.map(e => ({ id: e.id, type: e.type, x: e.x, y: e.y, vx: e.vx, vy: e.vy, angle: e.angle, hp: e.hp, maxHp: e.maxHp, radius: e.radius })),
+    asteroids: room.asteroids.map(a => ({ id: a.id, x: a.x, y: a.y, r: a.r, hp: a.hp, maxHp: a.maxHp, seed: a.seed })),
+    bullets: room.bullets.map(b => ({ id: b.id, team: b.team, kind: b.kind || 'bolt', weaponLevel: b.weaponLevel || 1, x: b.x, y: b.y, vx: b.vx, vy: b.vy, angle: b.angle, radius: b.radius })),
+    stations: room.stations,
+    chat: room.chat.slice(-30),
+    playerCount: room.players.size
+  };
+}
+
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
+  res.end(body);
+}
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', chunk => {
+      body += chunk;
+      if (body.length > 32_000) { reject(new Error('Слишком большой запрос')); req.destroy(); }
+    });
+    req.on('end', () => {
+      try { resolve(body ? JSON.parse(body) : {}); }
+      catch { reject(new Error('Некорректный JSON')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' });
+    return res.end();
+  }
+  if (url.pathname.startsWith('/api/')) {
+    try {
+      if (req.method === 'GET' && url.pathname === '/api/health') return sendJson(res, 200, { ok: true, rooms: rooms.size });
+      if (req.method === 'POST' && url.pathname === '/api/join') {
+        const data = await readJson(req);
+        const wanted = cleanText(data.room, 5).toUpperCase();
+        let room;
+        if (!wanted) {
+          let code; do { code = roomCode(); } while (rooms.has(code));
+          room = createRoom(code, data.mode === 'solo' ? 'solo' : 'coop', data.settings); rooms.set(code, room);
+        } else {
+          room = rooms.get(wanted);
+          if (!room) return sendJson(res, 404, { error: 'Комната не найдена. Проверьте код или создайте новую.' });
+        }
+        if (room.players.size >= room.maxPlayers) {
+          const message = room.mode === 'solo' ? 'Это одиночный сектор: в нём может находиться только один пилот.' : `В комнате уже максимум игроков (${room.maxPlayers}).`;
+          return sendJson(res, 409, { error: message });
+        }
+        const fallback = `Пилот-${Math.floor(100 + Math.random() * 900)}`;
+        const requestedHull = cleanText(data.hull, 24);
+        const player = spawnPlayer(room, cleanText(data.name, 18) || fallback, requestedHull);
+        return sendJson(res, 200, { room: room.code, playerId: player.id, playerName: player.name, mode: room.mode, maxPlayers: room.maxPlayers, hullId: player.hullId, settings: room.settings });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/state') {
+        const room = rooms.get(cleanText(url.searchParams.get('room'), 5).toUpperCase());
+        if (!room) return sendJson(res, 404, { error: 'Комната больше не существует.' });
+        const id = cleanText(url.searchParams.get('player'), 32);
+        const p = room.players.get(id);
+        if (!p) return sendJson(res, 404, { error: 'Пилот не найден. Переподключитесь к комнате.' });
+        p.lastSeen = Date.now();
+        return sendJson(res, 200, publicState(room, id));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/sync') {
+        const data = await readJson(req);
+        const room = rooms.get(cleanText(data.room, 5).toUpperCase());
+        const p = room && room.players.get(cleanText(data.player, 32));
+        if (!p) return sendJson(res, 404, { error: 'Пилот не найден.' });
+        const i = data.input || {};
+        p.input = {
+          up: Boolean(i.up), down: Boolean(i.down), turnLeft: Boolean(i.turnLeft), turnRight: Boolean(i.turnRight),
+          boost: Boolean(i.boost), shoot: Boolean(i.shoot),
+          aimAngle: Number.isFinite(i.aimAngle) ? clamp(i.aimAngle, -Math.PI * 2, Math.PI * 2) : p.angle
+        };
+        p.lastSeen = Date.now();
+        return sendJson(res, 200, publicState(room, p.id));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/input') {
+        const data = await readJson(req);
+        const room = rooms.get(cleanText(data.room, 5).toUpperCase());
+        const p = room && room.players.get(cleanText(data.player, 32));
+        if (!p) return sendJson(res, 404, { error: 'Пилот не найден.' });
+        const i = data.input || {};
+        p.input = {
+          up: Boolean(i.up), down: Boolean(i.down), turnLeft: Boolean(i.turnLeft), turnRight: Boolean(i.turnRight),
+          boost: Boolean(i.boost), shoot: Boolean(i.shoot),
+          aimAngle: Number.isFinite(i.aimAngle) ? clamp(i.aimAngle, -Math.PI * 2, Math.PI * 2) : p.angle
+        };
+        p.lastSeen = Date.now();
+        return sendJson(res, 200, { ok: true });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/action') {
+        const data = await readJson(req);
+        const room = rooms.get(cleanText(data.room, 5).toUpperCase());
+        const p = room && room.players.get(cleanText(data.player, 32));
+        if (!p) return sendJson(res, 404, { error: 'Пилот не найден.' });
+        p.lastSeen = Date.now();
+        return sendJson(res, 200, performAction(room, p, cleanText(data.action, 20)));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/chat') {
+        const data = await readJson(req);
+        const room = rooms.get(cleanText(data.room, 5).toUpperCase());
+        const p = room && room.players.get(cleanText(data.player, 32));
+        if (!p) return sendJson(res, 404, { error: 'Пилот не найден.' });
+        const text = cleanText(data.text, 180);
+        if (!text) return sendJson(res, 400, { error: 'Пустое сообщение.' });
+        room.chat.push({ id: makeId(), name: p.name, text, ts: Date.now(), color: p.color });
+        room.chat = room.chat.slice(-40);
+        p.lastSeen = Date.now();
+        return sendJson(res, 200, { ok: true });
+      }
+      if (req.method === 'POST' && url.pathname === '/api/leave') {
+        const data = await readJson(req);
+        const room = rooms.get(cleanText(data.room, 5).toUpperCase());
+        const p = room && room.players.get(cleanText(data.player, 32));
+        if (p) {
+          room.players.delete(p.id);
+          room.chat.push({ id: makeId(), name: 'СИСТЕМА', text: `${p.name} покинул сектор.`, ts: Date.now(), system: true });
+        }
+        return sendJson(res, 200, { ok: true });
+      }
+      return sendJson(res, 404, { error: 'API route not found' });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message || 'Ошибка запроса' });
+    }
+  }
+
+  const requested = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
+  const file = path.resolve(ROOT, `.${requested}`);
+  if (!file.startsWith(ROOT + path.sep) && file !== path.join(ROOT, 'index.html')) {
+    res.writeHead(403); return res.end('Forbidden');
+  }
+  fs.readFile(file, (err, contents) => {
+    if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.end(contents);
+  });
+});
+
+setInterval(() => {
+  const dt = TICK_MS / 1000;
+  for (const [code, room] of rooms) {
+    if (!room.players.size && Date.now() - room.createdAt > 120000) { rooms.delete(code); continue; }
+    updateRoom(room, dt);
+  }
+}, TICK_MS);
+
+server.listen(PORT, HOST, () => {
+  console.log(`\n🚀 Star Rangers Online запущена: http://localhost:${PORT}`);
+  console.log(`Слушает ${HOST}:${PORT}. Для друзей в локальной сети используйте IP этого компьютера.\n`);
+});
+
+process.on('SIGINT', () => { console.log('\nОстановка сервера...'); server.close(() => process.exit(0)); });
