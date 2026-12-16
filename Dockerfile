@@ -7,7 +7,8 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
-# This game uses only Node.js built-ins; no npm install or node_modules needed.
+COPY package.json ./
+RUN npm install --omit=dev --ignore-scripts --no-audit --no-fund
 COPY --chown=node:node . .
 
 USER node

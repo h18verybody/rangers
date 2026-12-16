@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000">
+
+<defs>
+ <linearGradient id="hull" x1="0" y1="0" x2="0.15" y2="1"><stop stop-color="#f1f5f6"/><stop offset=".12" stop-color="#9baeb8"/><stop offset=".32" stop-color="#405564"/><stop offset=".56" stop-color="#182b3a"/><stop offset=".78" stop-color="#07131e"/><stop offset="1" stop-color="#647985"/></linearGradient>
+ <linearGradient id="armor" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#dce6e9"/><stop offset=".22" stop-color="#728794"/><stop offset=".55" stop-color="#263b4b"/><stop offset=".78" stop-color="#0c1a28"/><stop offset="1" stop-color="#94a4aa"/></linearGradient>
+ <linearGradient id="dark" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#263d4c"/><stop offset=".5" stop-color="#07131f"/><stop offset="1" stop-color="#526875"/></linearGradient>
+ <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f5ffff"/><stop offset=".15" stop-color="#54d9ff"/><stop offset=".48" stop-color="#174d70"/><stop offset="1" stop-color="#06111f"/></linearGradient>
+ <radialGradient id="engine"><stop stop-color="#f7ffff"/><stop offset=".22" stop-color="#6fe8ff"/><stop offset=".6" stop-color="#1689d5"/><stop offset="1" stop-color="#06233c"/></radialGradient>
+ <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d6fbff"/><stop offset=".4" stop-color="#53c9f4"/><stop offset="1" stop-color="#13618e"/></linearGradient>
+ <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="12"/></filter>
+</defs>
+<g stroke-linejoin="round" stroke-linecap="round">
+<ellipse cx="650" cy="520" rx="610" ry="270" fill="#000" opacity=".52" filter="url(#shadow)"/>
+<!-- side missile racks -->
+<path d="M180 265 L480 295 620 410 500 455 260 400 115 330Z" fill="url(#armor)" stroke="#d3dcdb" stroke-width="12"/>
+<path d="M180 735 L480 705 620 590 500 545 260 600 115 670Z" fill="url(#armor)" stroke="#d3dcdb" stroke-width="12"/>
+<path d="M190 320 L450 350 540 420 300 390Z M190 680 L450 650 540 580 300 610Z" fill="url(#dark)" stroke="#718894" stroke-width="8"/>
+<!-- launcher pods -->
+<g fill="url(#dark)" stroke="#bfcbd0" stroke-width="10"><rect x="310" y="270" width="330" height="135" rx="25"/><rect x="310" y="595" width="330" height="135" rx="25"/></g>
+<g fill="#090f19" stroke="#859ba6" stroke-width="7"><circle cx="360" cy="315" r="30"/><circle cx="460" cy="315" r="30"/><circle cx="560" cy="315" r="30"/><circle cx="360" cy="685" r="30"/><circle cx="460" cy="685" r="30"/><circle cx="560" cy="685" r="30"/></g>
+<g fill="#a93b42" stroke="#ff9b86" stroke-width="5"><path d="M335 315 L360 280 385 315Z"/><path d="M435 315 L460 280 485 315Z"/><path d="M535 315 L560 280 585 315Z"/><path d="M335 685 L360 720 385 685Z"/><path d="M435 685 L460 720 485 685Z"/><path d="M535 685 L560 720 585 685Z"/></g>
+<!-- broad tail and engines -->
+<g fill="url(#dark)" stroke="#b5c5cc" stroke-width="10"><path d="M95 440 L320 430 390 480 115 490Z"/><path d="M95 560 L320 570 390 520 115 510Z"/></g>
+<g filter="url(#glow)"><ellipse cx="90" cy="470" rx="52" ry="33" fill="url(#engine)"/><ellipse cx="90" cy="530" rx="52" ry="33" fill="url(#engine)"/><ellipse cx="65" cy="500" rx="36" ry="23" fill="url(#engine)"/></g>
+<!-- main spine and cockpit -->
+<path d="M210 500 L470 400 790 390 1110 440 1490 500 1110 560 790 610 470 600Z" fill="url(#hull)" stroke="#e0e7e8" stroke-width="14"/>
+<path d="M460 500 L650 440 1010 440 1330 500 1010 560 650 560Z" fill="url(#dark)" stroke="#687e89" stroke-width="9"/>
+<path d="M900 458 L1090 475 1210 500 1090 525 900 542 820 500Z" fill="url(#glass)" stroke="#dcecff" stroke-width="8"/>
+<!-- centerline armor and ordnance rails -->
+<path d="M520 415 L710 375 1000 405 1120 465 800 455 590 465Z" fill="url(#armor)" stroke="#becbd0" stroke-width="8"/>
+<path d="M520 585 L710 625 1000 595 1120 535 800 545 590 535Z" fill="url(#armor)" stroke="#becbd0" stroke-width="8"/>
+<g fill="none" stroke="#e2a36a" stroke-width="7"><path d="M440 380 L560 410 640 405 M440 620 L560 590 640 595 M690 420 L810 405 M690 580 L810 595"/></g>
+<g fill="#ff645d" filter="url(#glow)"><rect x="690" y="395" width="90" height="12" rx="6"/><rect x="690" y="593" width="90" height="12" rx="6"/><circle cx="1400" cy="500" r="12"/></g>
+<g fill="url(#armor)" stroke="#b8c5ca" stroke-width="8"><path d="M610 365 L690 300 810 335 760 415Z"/><path d="M610 635 L690 700 810 665 760 585Z"/></g>
+</g></svg>

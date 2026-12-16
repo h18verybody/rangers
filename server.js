@@ -1,14 +1,16 @@
 'use strict';
 
 // Star Rangers Online — a small authoritative multiplayer space sandbox.
-// Uses only Node.js built-ins; no npm dependencies required.
+// WebSocket transport uses the maintained `ws` implementation.
 
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
+const { WebSocketServer, WebSocket } = require('ws');
 const SHIP_TYPES = require('./ships.js');
+const GAME_RULES = require('./game-rules.js');
 
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT || 8080);
@@ -18,11 +20,16 @@ const MAX_PLAYERS = 8;
 const MAX_ROOMS = Math.max(1, Number.parseInt(process.env.MAX_ROOMS || '32', 10) || 32);
 const MAX_ROOM_BULLETS = Math.max(128, Number.parseInt(process.env.MAX_ROOM_BULLETS || '384', 10) || 384);
 const MAX_BODY_BYTES = 8 * 1024;
+const MAX_WS_MESSAGE_BYTES = 8 * 1024;
+const WS_STATE_INTERVAL_MS = 80; // Keep the previous ~12.5 Hz snapshot cadence.
+const WS_HELLO_TIMEOUT_MS = 8000;
+const WS_MAX_BUFFERED_BYTES = 512 * 1024;
 const PLAYER_IDLE_MS = 45000;
 const EMPTY_ROOM_TTL_MS = 120000;
 const SAFE_ZONE = { x: 1600, y: 1200, radius: 520, baseRadius: 260 };
 const TICK_MS = 1000 / 30;
 const rooms = new Map();
+const wsClients = new Set();
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -45,7 +52,8 @@ const rand = (min, max) => min + Math.random() * (max - min);
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const dist2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 const cleanText = (s, max) => String(s || '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, max);
-const makeId = () => crypto.randomBytes(8).toString('hex');
+// 128-bit random IDs; player IDs are bearer session credentials during a game.
+const makeId = () => crypto.randomBytes(16).toString('hex');
 const defaultSettings = () => ({ mobDamage: 0, mobHp: 0, reward: 0 });
 const sanitizeSettings = (value = {}) => ({
   mobDamage: Math.round(clamp(Number(value.mobDamage) || 0, -50, 50)),
@@ -65,7 +73,7 @@ function keepOutsideSafeZone(point, margin = 30) {
 }
 const roomCode = () => {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  return Array.from({ length: 5 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
+  return Array.from({ length: 5 }, () => alphabet[crypto.randomInt(alphabet.length)]).join('');
 };
 
 function addChat(room, message) {
@@ -152,12 +160,12 @@ function spawnPlayer(room, name, hullId = 'fast') {
   const spawnRadius = rand(90, 190);
   const player = {
     id, name, hullId: hull.id, x: station.x + Math.cos(a) * spawnRadius, y: station.y + Math.sin(a) * spawnRadius,
-    vx: 0, vy: 0, angle: a, hp: 100, maxHp: 100, shield: hull.stats.maxShield, maxShield: hull.stats.maxShield,
+    vx: 0, vy: 0, angle: a, turnVelocity: 0, hp: 100, maxHp: 100, shield: hull.stats.maxShield, maxShield: hull.stats.maxShield,
     lastDamageAt: 0, boost: 100, ore: 0,
-    credits: 120, kills: 0, mined: 0, deaths: 0, weaponLevel: 1, engineLevel: 1,
+    credits: 120, kills: 0, mined: 0, deaths: 0, weaponLevel: 1, engineLevel: 1, repairLevel: 0, boosting: false,
     color: hull.color,
     input: { up: false, down: false, turnLeft: false, turnRight: false, boost: false, shoot: false, aimAngle: a },
-    lastSeen: Date.now(), fireAt: 0, respawnAt: 0, dockedAt: null,
+    lastSeen: Date.now(), fireAt: 0, respawnAt: 0, dockedAt: null, socket: null,
     notice: room.mode === 'solo' ? 'Одиночный сектор открыт. Уничтожайте пиратов, добывайте руду и улучшайте корабль.' : 'Добро пожаловать в сектор. Держитесь вместе!',
     score: 0
   };
@@ -195,13 +203,15 @@ function performAction(room, player, action) {
     return { ok: true, message: player.notice };
   }
   if (action === 'repair') {
-    if (player.hp >= player.maxHp) return { ok: false, message: 'Корпус уже полностью исправен.' };
-    const missing = player.maxHp - player.hp;
-    const cost = Math.ceil(missing * 0.7);
-    if (player.credits < cost) return { ok: false, message: `Ремонт стоит ${cost} кр. Не хватает средств.` };
+    const level = Math.max(0, Number(player.repairLevel) || 0);
+    if (level >= 50) return { ok: false, message: 'Регенерация достигла максимального 50 уровня.' };
+    const cost = GAME_RULES.repairUpgradeCost(level);
+    if (player.credits < cost) return { ok: false, message: `Улучшение регенерации стоит ${cost} кр. Не хватает средств.` };
     player.credits -= cost;
-    player.hp = player.maxHp;
-    player.notice = `Корпус восстановлен за ${cost} кр.`;
+    player.repairLevel = level + 1;
+    const hull = SHIP_TYPES[player.hullId] || SHIP_TYPES.fast;
+    const totalRate = GAME_RULES.repairRate(player, hull);
+    player.notice = `Регенерация корпуса: уровень ${player.repairLevel}/50 · ${totalRate.toFixed(2)} HP/с. Восстановление начинается через 2,6 сек. после попадания.`;
     return { ok: true, message: player.notice };
   }
   if (action === 'weapon' || action === 'engine') {
@@ -228,6 +238,8 @@ function updateRoom(room, dt) {
   for (const [id, p] of room.players) {
     if (now - p.lastSeen > PLAYER_IDLE_MS) {
       room.players.delete(id);
+      if (p.socket && p.socket.readyState === WebSocket.OPEN) p.socket.close(4001, 'Idle timeout');
+      p.socket = null;
       addChat(room, { id: makeId(), name: 'СИСТЕМА', text: `${p.name} потерял связь.`, ts: now, system: true });
     }
   }
@@ -263,12 +275,14 @@ function updateRoom(room, dt) {
     const i = p.input;
     const hull = SHIP_TYPES[p.hullId] || SHIP_TYPES.fast;
     // WASD-only flight: W/S thrust forward/back, A/D rotate the hull.
-    const turnRate = 2.65;
-    if (i.turnLeft) p.angle -= turnRate * dt;
-    if (i.turnRight) p.angle += turnRate * dt;
+    const turnDirection = (i.turnRight ? 1 : 0) - (i.turnLeft ? 1 : 0);
+    p.turnVelocity = GAME_RULES.smoothTurnVelocity(p.turnVelocity, turnDirection, dt);
+    p.angle += p.turnVelocity * dt;
+    if (p.angle > Math.PI || p.angle < -Math.PI) p.angle = ((p.angle + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
     const forwardX = Math.cos(p.angle), forwardY = Math.sin(p.angle);
     let ax = 0, ay = 0;
     const boostActive = i.boost && p.boost > 0 && i.up;
+    p.boosting = Boolean(boostActive);
     const thrust = 235 * hull.stats.thrust * (boostActive ? 1.75 : 1) * (1 + (p.engineLevel - 1) * 0.11);
     if (i.up) { ax += forwardX * thrust; ay += forwardY * thrust; }
     if (i.down) { ax -= forwardX * 180; ay -= forwardY * 180; }
@@ -280,8 +294,9 @@ function updateRoom(room, dt) {
     if (boostActive) p.boost = Math.max(0, p.boost - 32 * dt);
     else p.boost = Math.min(100, p.boost + 13 * dt);
     if (p.shield < p.maxShield && now - p.lastDamageAt > 1800) p.shield = Math.min(p.maxShield, p.shield + 8 * dt);
-    if (hull.stats.repairRate > 0 && p.hp < p.maxHp && now - p.lastDamageAt > 2600) {
-      p.hp = Math.min(p.maxHp, p.hp + hull.stats.repairRate * dt);
+    const repairRate = GAME_RULES.repairRate(p, hull);
+    if (repairRate > 0 && p.hp < p.maxHp && now - p.lastDamageAt > 2600) {
+      p.hp = Math.min(p.maxHp, p.hp + repairRate * dt);
     }
     p.x = clamp(p.x + p.vx * dt, 28, WORLD.width - 28);
     p.y = clamp(p.y + p.vy * dt, 28, WORLD.height - 28);
@@ -447,7 +462,7 @@ function getRoomSnapshot(room) {
     players: Array.from(room.players.values()).map(p => ({
       id: p.id, name: p.name, hullId: p.hullId, x: p.x, y: p.y, vx: p.vx, vy: p.vy, angle: p.angle,
       hp: p.hp, maxHp: p.maxHp, shield: p.shield, maxShield: p.maxShield, boost: p.boost, ore: p.ore, credits: p.credits,
-      kills: p.kills, color: p.color, weaponLevel: p.weaponLevel, engineLevel: p.engineLevel,
+      kills: p.kills, color: p.color, weaponLevel: p.weaponLevel, engineLevel: p.engineLevel, repairLevel: p.repairLevel || 0, boosting: p.boosting === true,
       score: p.score, deaths: p.deaths, respawnIn: p.hp <= 0 ? Math.max(0, p.respawnAt - Date.now()) : 0
     })),
     enemies: room.enemies.map(e => ({ id: e.id, type: e.type, x: e.x, y: e.y, vx: e.vx, vy: e.vy, angle: e.angle, hp: e.hp, maxHp: e.maxHp, radius: e.radius })),
@@ -471,6 +486,208 @@ function publicState(room, playerId, knownChatVersion = -1) {
     chat: knownChatVersion === room.chatVersion ? null : room.chat.slice(-30)
   };
 }
+
+function wsSend(ws, payload) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+  // Disconnect slow consumers instead of allowing an unbounded send buffer.
+  if (ws.bufferedAmount > WS_MAX_BUFFERED_BYTES) {
+    ws.close(1013, 'Slow client');
+    return false;
+  }
+  try {
+    ws.send(JSON.stringify(payload), (error) => {
+      if (error && ws.readyState === WebSocket.OPEN) ws.terminate();
+    });
+    return true;
+  } catch {
+    try { ws.terminate(); } catch {}
+    return false;
+  }
+}
+
+function detachSocketPlayer(ws, announce = true) {
+  const room = ws.room;
+  const player = ws.player;
+  if (!room || !player) return;
+  // An older socket may close after a reconnect has already replaced it.
+  // It must not remove the player now owned by the newer socket.
+  if (player.socket !== ws || room.players.get(player.id) !== player) {
+    ws.room = null;
+    ws.player = null;
+    return;
+  }
+  room.players.delete(player.id);
+  if (player.socket === ws) player.socket = null;
+  if (announce) {
+    addChat(room, { id: makeId(), name: 'СИСТЕМА', text: `${player.name} покинул сектор.`, ts: Date.now(), system: true });
+  }
+  ws.room = null;
+  ws.player = null;
+}
+
+function sendSocketState(ws) {
+  if (!ws.room || !ws.player || ws.readyState !== WebSocket.OPEN) return;
+  if (ws.room.players.get(ws.player.id) !== ws.player) {
+    ws.close(4004, 'Pilot no longer exists');
+    return;
+  }
+  const state = publicState(ws.room, ws.player.id, ws.chatVersion);
+  if (!state) {
+    ws.close(4004, 'Pilot no longer exists');
+    return;
+  }
+  if (wsSend(ws, { type: 'state', state })) ws.chatVersion = state.chatVersion;
+}
+
+const wss = new WebSocketServer({
+  noServer: true,
+  clientTracking: true,
+  maxPayload: MAX_WS_MESSAGE_BYTES,
+  perMessageDeflate: false
+});
+
+function validWebSocketOrigin(req) {
+  const origin = req.headers.origin;
+  const requestHost = req.headers.host;
+  if (typeof origin !== 'string' || typeof requestHost !== 'string') return false;
+  try {
+    const parsed = new URL(origin);
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    const expectedProtocol = forwardedProto === 'https' || req.socket.encrypted ? 'https:' : 'http:';
+    return parsed.protocol === expectedProtocol && parsed.host.toLowerCase() === requestHost.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+wss.on('connection', (ws) => {
+  ws.isAlive = true;
+  ws.authenticated = false;
+  ws.chatVersion = -1;
+  ws.room = null;
+  ws.player = null;
+  wsClients.add(ws);
+
+  const helloTimer = setTimeout(() => {
+    if (!ws.authenticated) ws.close(1008, 'Authentication required');
+  }, WS_HELLO_TIMEOUT_MS);
+  helloTimer.unref?.();
+
+  ws.on('pong', () => { ws.isAlive = true; });
+  ws.on('message', (raw, isBinary) => {
+    try {
+    if (isBinary) {
+      ws.close(1003, 'Text messages only');
+      return;
+    }
+    let message;
+    try {
+      message = JSON.parse(raw.toString('utf8'));
+    } catch {
+      ws.close(1007, 'Invalid JSON');
+      return;
+    }
+    if (!message || typeof message !== 'object' || Array.isArray(message)) {
+      ws.close(1008, 'Invalid message');
+      return;
+    }
+
+    if (!ws.authenticated) {
+      if (message.type !== 'hello' || typeof message.room !== 'string' || typeof message.player !== 'string' || !/^[a-f0-9]{32}$/.test(message.player)) {
+        ws.close(1008, 'Authentication required');
+        return;
+      }
+      const room = rooms.get(message.room.trim().toUpperCase());
+      const player = room && room.players.get(message.player);
+      if (!room || !player) {
+        wsSend(ws, { type: 'error', message: 'Комната или пилот не найдены. Зайдите в игру заново.' });
+        ws.close(1008, 'Invalid session');
+        return;
+      }
+      if (player.socket && player.socket !== ws && player.socket.readyState === WebSocket.OPEN) {
+        player.socket.close(4002, 'Session connected elsewhere');
+      }
+      ws.authenticated = true;
+      ws.room = room;
+      ws.player = player;
+      player.socket = ws;
+      player.lastSeen = Date.now();
+      clearTimeout(helloTimer);
+      sendSocketState(ws);
+      return;
+    }
+
+    const room = ws.room;
+    const player = ws.player;
+    if (!room || !player || room.players.get(player.id) !== player) {
+      ws.close(4004, 'Pilot no longer exists');
+      return;
+    }
+    player.lastSeen = Date.now();
+
+    if (message.type === 'input') {
+      const input = message.input;
+      if (!input || typeof input !== 'object' || Array.isArray(input)) return;
+      player.input = {
+        up: input.up === true,
+        down: input.down === true,
+        turnLeft: input.turnLeft === true,
+        turnRight: input.turnRight === true,
+        boost: input.boost === true,
+        shoot: input.shoot === true,
+        aimAngle: typeof input.aimAngle === 'number' && Number.isFinite(input.aimAngle)
+          ? clamp(input.aimAngle, -Math.PI * 2, Math.PI * 2) : player.angle
+      };
+      return;
+    }
+
+    if (message.type === 'action') {
+      const action = typeof message.action === 'string' ? message.action : '';
+      if (!['sell', 'repair', 'weapon', 'engine'].includes(action)) {
+        wsSend(ws, { type: 'action_result', action, ok: false, message: 'Неизвестная команда.' });
+        return;
+      }
+      const result = performAction(room, player, action);
+      wsSend(ws, { type: 'action_result', action, ...result });
+      return;
+    }
+
+    if (message.type === 'chat') {
+      if (typeof message.text !== 'string') return;
+      const text = cleanText(message.text, 180);
+      if (!text) {
+        wsSend(ws, { type: 'error', message: 'Пустое сообщение.' });
+        return;
+      }
+      addChat(room, { id: makeId(), name: player.name, text, ts: Date.now(), color: player.color });
+      wsSend(ws, { type: 'chat_sent' });
+      return;
+    }
+
+    if (message.type === 'leave') {
+      detachSocketPlayer(ws, true);
+      wsSend(ws, { type: 'left' });
+      ws.close(1000, 'Player left');
+      return;
+    }
+
+    wsSend(ws, { type: 'error', message: 'Неизвестный тип сообщения.' });
+    } catch (error) {
+      console.error('WebSocket message handler failed:', error && error.message ? error.message : 'unknown error');
+      wsSend(ws, { type: 'error', message: 'Внутренняя ошибка обработки сообщения.' });
+      if (ws.readyState === WebSocket.OPEN) ws.close(1011, 'Internal server error');
+    }
+  });
+
+  ws.on('close', () => {
+    clearTimeout(helloTimer);
+    wsClients.delete(ws);
+    detachSocketPlayer(ws, true);
+  });
+  ws.on('error', () => {
+    // The close event performs common player and room cleanup.
+  });
+});
 
 function sendJson(res, status, data) {
   const body = Buffer.from(JSON.stringify(data));
@@ -497,6 +714,11 @@ function sendJson(res, status, data) {
 
 function readJson(req) {
   return new Promise((resolve, reject) => {
+    const contentType = String(req.headers['content-type'] || '').split(';', 1)[0].trim().toLowerCase();
+    if (contentType !== 'application/json') {
+      reject(new Error('Ожидается Content-Type: application/json'));
+      return;
+    }
     const chunks = [];
     let bytes = 0;
     let rejected = false;
@@ -521,16 +743,21 @@ function readJson(req) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  if (req.method === 'OPTIONS') {
-    res.writeHead(204, { 'Allow': 'GET, POST, OPTIONS' });
-    return res.end();
+  let url;
+  try {
+    url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Bad request');
   }
   if (url.pathname.startsWith('/api/')) {
     try {
-      if (req.method === 'GET' && url.pathname === '/api/health') return sendJson(res, 200, { ok: true, rooms: rooms.size });
+      if (req.method === 'GET' && url.pathname === '/api/health') return sendJson(res, 200, { ok: true, rooms: rooms.size, websocketClients: wsClients.size });
       if (req.method === 'POST' && url.pathname === '/api/join') {
         const data = await readJson(req);
+        if (!data || typeof data !== 'object' || Array.isArray(data)) {
+          return sendJson(res, 400, { error: 'Некорректный формат запроса.' });
+        }
         const wanted = cleanText(data.room, 5).toUpperCase();
         let room;
         if (!wanted) {
@@ -550,82 +777,23 @@ const server = http.createServer(async (req, res) => {
         const player = spawnPlayer(room, cleanText(data.name, 18) || fallback, requestedHull);
         return sendJson(res, 200, { room: room.code, playerId: player.id, playerName: player.name, mode: room.mode, maxPlayers: room.maxPlayers, hullId: player.hullId, settings: room.settings });
       }
-      if (req.method === 'GET' && url.pathname === '/api/state') {
-        const room = rooms.get(cleanText(url.searchParams.get('room'), 5).toUpperCase());
-        if (!room) return sendJson(res, 404, { error: 'Комната больше не существует.' });
-        const id = cleanText(url.searchParams.get('player'), 32);
-        const p = room.players.get(id);
-        if (!p) return sendJson(res, 404, { error: 'Пилот не найден. Переподключитесь к комнате.' });
-        p.lastSeen = Date.now();
-        const chatVersionParam = url.searchParams.get('chatVersion');
-        const chatVersion = chatVersionParam === null ? -1 : Number(chatVersionParam);
-        return sendJson(res, 200, publicState(room, id, Number.isSafeInteger(chatVersion) ? chatVersion : -1));
-      }
-      if (req.method === 'POST' && url.pathname === '/api/sync') {
-        const data = await readJson(req);
-        const room = rooms.get(cleanText(data.room, 5).toUpperCase());
-        const p = room && room.players.get(cleanText(data.player, 32));
-        if (!p) return sendJson(res, 404, { error: 'Пилот не найден.' });
-        const i = data.input || {};
-        p.input = {
-          up: Boolean(i.up), down: Boolean(i.down), turnLeft: Boolean(i.turnLeft), turnRight: Boolean(i.turnRight),
-          boost: Boolean(i.boost), shoot: Boolean(i.shoot),
-          aimAngle: Number.isFinite(i.aimAngle) ? clamp(i.aimAngle, -Math.PI * 2, Math.PI * 2) : p.angle
-        };
-        p.lastSeen = Date.now();
-        const chatVersion = Number.isSafeInteger(data.chatVersion) ? data.chatVersion : -1;
-        return sendJson(res, 200, publicState(room, p.id, chatVersion));
-      }
-      if (req.method === 'POST' && url.pathname === '/api/input') {
-        const data = await readJson(req);
-        const room = rooms.get(cleanText(data.room, 5).toUpperCase());
-        const p = room && room.players.get(cleanText(data.player, 32));
-        if (!p) return sendJson(res, 404, { error: 'Пилот не найден.' });
-        const i = data.input || {};
-        p.input = {
-          up: Boolean(i.up), down: Boolean(i.down), turnLeft: Boolean(i.turnLeft), turnRight: Boolean(i.turnRight),
-          boost: Boolean(i.boost), shoot: Boolean(i.shoot),
-          aimAngle: Number.isFinite(i.aimAngle) ? clamp(i.aimAngle, -Math.PI * 2, Math.PI * 2) : p.angle
-        };
-        p.lastSeen = Date.now();
-        return sendJson(res, 200, { ok: true });
-      }
-      if (req.method === 'POST' && url.pathname === '/api/action') {
-        const data = await readJson(req);
-        const room = rooms.get(cleanText(data.room, 5).toUpperCase());
-        const p = room && room.players.get(cleanText(data.player, 32));
-        if (!p) return sendJson(res, 404, { error: 'Пилот не найден.' });
-        p.lastSeen = Date.now();
-        return sendJson(res, 200, performAction(room, p, cleanText(data.action, 20)));
-      }
-      if (req.method === 'POST' && url.pathname === '/api/chat') {
-        const data = await readJson(req);
-        const room = rooms.get(cleanText(data.room, 5).toUpperCase());
-        const p = room && room.players.get(cleanText(data.player, 32));
-        if (!p) return sendJson(res, 404, { error: 'Пилот не найден.' });
-        const text = cleanText(data.text, 180);
-        if (!text) return sendJson(res, 400, { error: 'Пустое сообщение.' });
-        addChat(room, { id: makeId(), name: p.name, text, ts: Date.now(), color: p.color });
-        p.lastSeen = Date.now();
-        return sendJson(res, 200, { ok: true });
-      }
-      if (req.method === 'POST' && url.pathname === '/api/leave') {
-        const data = await readJson(req);
-        const room = rooms.get(cleanText(data.room, 5).toUpperCase());
-        const p = room && room.players.get(cleanText(data.player, 32));
-        if (p) {
-          room.players.delete(p.id);
-          addChat(room, { id: makeId(), name: 'СИСТЕМА', text: `${p.name} покинул сектор.`, ts: Date.now(), system: true });
-        }
-        return sendJson(res, 200, { ok: true });
-      }
       return sendJson(res, 404, { error: 'API route not found' });
     } catch (err) {
       return sendJson(res, 400, { error: err.message || 'Ошибка запроса' });
     }
   }
 
-  const requested = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { 'Allow': 'GET, HEAD' });
+    return res.end('Method not allowed');
+  }
+  let requested;
+  try {
+    requested = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Bad request');
+  }
   const file = path.resolve(ROOT, `.${requested}`);
   if (!file.startsWith(ROOT + path.sep) && file !== path.join(ROOT, 'index.html')) {
     res.writeHead(403); return res.end('Forbidden');
@@ -635,19 +803,46 @@ const server = http.createServer(async (req, res) => {
     const ext = path.extname(file).toLowerCase();
     const etag = `\"${stats.size.toString(16)}-${Math.trunc(stats.mtimeMs).toString(16)}\"`;
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag }); return res.end(); }
-    const cacheControl = ext === '.html' ? 'no-cache' : 'public, max-age=300';
+    // Revalidate executable assets on every navigation so a freshly deployed
+    // game.js cannot be paired with a cached client using the old HTTP API.
+    // Large image assets may stay cached for a day; ETag still allows revalidation.
+    const cacheControl = ['.png', '.jpg', '.jpeg', '.ico'].includes(ext)
+      ? 'public, max-age=86400' : 'no-cache';
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Content-Length': stats.size,
       'Cache-Control': cacheControl,
       'ETag': etag,
       'Last-Modified': stats.mtime.toUTCString(),
-      'X-Content-Type-Options': 'nosniff'
+      'X-Content-Type-Options': 'nosniff',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
     });
+    if (req.method === 'HEAD') return res.end();
     const stream = fs.createReadStream(file);
     stream.on('error', () => { if (!res.headersSent) res.writeHead(500); res.destroy(); });
     stream.pipe(res);
   });
+});
+
+server.on('upgrade', (req, socket, head) => {
+  let pathname;
+  try { pathname = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname; }
+  catch { socket.destroy(); return; }
+  // A browser connection must originate from the same host serving the game.
+  if (pathname !== '/ws' || !validWebSocketOrigin(req)) {
+    socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+  try {
+    wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
+  } catch {
+    socket.destroy();
+  }
 });
 
 server.keepAliveTimeout = 65000;
@@ -663,6 +858,19 @@ const tickTimer = setInterval(() => {
   }
 }, TICK_MS);
 
+// Push room state to connected players at the previous polling cadence.
+const wsStateTimer = setInterval(() => {
+  for (const ws of wsClients) sendSocketState(ws);
+}, WS_STATE_INTERVAL_MS);
+
+const wsHeartbeatTimer = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.isAlive === false) { ws.terminate(); continue; }
+    ws.isAlive = false;
+    if (ws.readyState === WebSocket.OPEN) ws.ping();
+  }
+}, 30000);
+
 server.listen(PORT, HOST, () => {
   console.log(`\n🚀 Star Rangers Online запущена: http://localhost:${PORT}`);
   console.log(`Слушает ${HOST}:${PORT}. Активных комнат: до ${MAX_ROOMS}; лимит снарядов на комнату: ${MAX_ROOM_BULLETS}.\n`);
@@ -671,6 +879,9 @@ server.listen(PORT, HOST, () => {
 function shutdown(signal) {
   console.log(`\nПолучен ${signal}, завершаю сервер...`);
   clearInterval(tickTimer);
+  clearInterval(wsStateTimer);
+  clearInterval(wsHeartbeatTimer);
+  for (const ws of wss.clients) ws.close(1001, 'Server shutting down');
   server.close(() => process.exit(0));
   server.closeIdleConnections?.();
   setTimeout(() => process.exit(0), 8000).unref();

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000">
+
+<defs>
+ <linearGradient id="hull" x1="0" y1="0" x2="0.15" y2="1"><stop stop-color="#f1f5f6"/><stop offset=".12" stop-color="#9baeb8"/><stop offset=".32" stop-color="#405564"/><stop offset=".56" stop-color="#182b3a"/><stop offset=".78" stop-color="#07131e"/><stop offset="1" stop-color="#647985"/></linearGradient>
+ <linearGradient id="armor" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#dce6e9"/><stop offset=".22" stop-color="#728794"/><stop offset=".55" stop-color="#263b4b"/><stop offset=".78" stop-color="#0c1a28"/><stop offset="1" stop-color="#94a4aa"/></linearGradient>
+ <linearGradient id="dark" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#263d4c"/><stop offset=".5" stop-color="#07131f"/><stop offset="1" stop-color="#526875"/></linearGradient>
+ <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#f5ffff"/><stop offset=".15" stop-color="#54d9ff"/><stop offset=".48" stop-color="#174d70"/><stop offset="1" stop-color="#06111f"/></linearGradient>
+ <radialGradient id="engine"><stop stop-color="#f7ffff"/><stop offset=".22" stop-color="#6fe8ff"/><stop offset=".6" stop-color="#1689d5"/><stop offset="1" stop-color="#06233c"/></radialGradient>
+ <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d6fbff"/><stop offset=".4" stop-color="#53c9f4"/><stop offset="1" stop-color="#13618e"/></linearGradient>
+ <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="12"/></filter>
+</defs>
+<g stroke-linejoin="round" stroke-linecap="round">
+<ellipse cx="640" cy="520" rx="620" ry="260" fill="#000" opacity=".55" filter="url(#shadow)"/>
+<!-- port and starboard heavy nacelles -->
+<path d="M180 420 L430 310 850 345 1120 445 1110 500 770 470 420 535 160 500Z" fill="url(#armor)" stroke="#d5e0e3" stroke-width="12"/>
+<path d="M160 580 L420 465 770 530 1110 500 1120 555 850 655 430 690 180 590Z" fill="url(#armor)" stroke="#8fa6b1" stroke-width="10"/>
+<path d="M220 410 L470 350 700 390 470 435 230 475Z M220 580 L470 560 700 610 470 655 230 590Z" fill="url(#dark)" stroke="#526c7c" stroke-width="7"/>
+<!-- engine blocks -->
+<g stroke="#a8c0ca" stroke-width="11"><path d="M120 405 L300 370 345 430 150 475Z" fill="url(#dark)"/><path d="M120 595 L300 630 345 570 150 525Z" fill="url(#dark)"/><path d="M90 480 L250 465 275 500 90 515Z" fill="#0a1723"/></g>
+<g filter="url(#glow)"><ellipse cx="112" cy="440" rx="58" ry="39" fill="url(#engine)"/><ellipse cx="112" cy="560" rx="58" ry="39" fill="url(#engine)"/><ellipse cx="80" cy="500" rx="44" ry="30" fill="url(#engine)"/></g>
+<!-- armored central keel -->
+<path d="M260 500 L520 380 870 370 1260 455 1490 500 1260 545 870 630 520 620Z" fill="url(#hull)" stroke="#e1e9e9" stroke-width="14"/>
+<path d="M400 500 L580 425 980 420 1280 485 1280 515 980 580 580 575Z" fill="url(#dark)" stroke="#718a96" stroke-width="8"/>
+<path d="M440 495 L620 455 1040 452 1320 500 1040 548 620 545Z" fill="url(#armor)" stroke="#d1dbdc" stroke-width="7"/>
+<!-- upper/lower armor plates -->
+<path d="M540 390 L760 305 1050 350 1190 440 910 423 650 448Z" fill="url(#armor)" stroke="#e1e8e8" stroke-width="10"/>
+<path d="M540 610 L760 695 1050 650 1190 560 910 577 650 552Z" fill="url(#armor)" stroke="#91a7af" stroke-width="10"/>
+<path d="M660 395 L820 345 900 372 780 417Z M660 605 L820 655 900 628 780 583Z" fill="#101f2c" stroke="#758d98" stroke-width="7"/>
+<!-- cockpit tower -->
+<path d="M850 426 L1030 440 1160 500 1030 560 850 574 770 500Z" fill="url(#dark)" stroke="#c2d1d6" stroke-width="9"/>
+<path d="M1010 456 L1170 480 1260 500 1170 520 1010 544 930 500Z" fill="url(#glass)" stroke="#d8f8ff" stroke-width="8"/>
+<path d="M1050 464 L1170 488 1225 500 1170 512 1050 536Z" fill="none" stroke="#b6f3ff" stroke-width="5"/>
+<!-- panel seams, radiator fins, lights -->
+<g fill="none" stroke="#a8bdc6" stroke-width="6" opacity=".85"><path d="M300 420 L430 390 510 405 M300 580 L430 610 510 595 M580 430 L660 410 720 416 M580 570 L660 590 720 584 M840 388 L1000 380 1090 410 M840 612 L1000 620 1090 590"/><path d="M340 450 L430 435 M340 550 L430 565 M720 375 L720 445 M720 555 L720 625"/></g>
+<g fill="#53dfff" filter="url(#glow)"><rect x="390" y="405" width="95" height="12" rx="6"/><rect x="390" y="583" width="95" height="12" rx="6"/><rect x="760" y="390" width="95" height="10" rx="5"/><rect x="760" y="600" width="95" height="10" rx="5"/><circle cx="1320" cy="500" r="12"/></g>
+<g fill="#f2bd6d"><circle cx="515" cy="385" r="8"/><circle cx="515" cy="615" r="8"/><circle cx="930" cy="408" r="7"/><circle cx="930" cy="592" r="7"/></g>
+<!-- turret barrels -->
+<g fill="url(#dark)" stroke="#aebec4" stroke-width="7"><path d="M670 330 L735 290 790 300 745 385 700 392Z M670 670 L735 710 790 700 745 615 700 608Z"/><path d="M720 315 L810 275 830 290 755 360Z M720 685 L810 725 830 710 755 640Z"/></g>
+</g></svg>

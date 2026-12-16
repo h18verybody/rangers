@@ -383,3 +383,10 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
 .weapon-tier-legend b { display:flex; align-items:center; gap:4px; color:var(--tier); font:700 8px 'IBM Plex Mono',monospace; }
 .weapon-tier-legend b::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--tier); box-shadow:0 0 8px var(--tier); }
 @media (max-width:650px) { .weapon-tier-legend { gap:5px 8px; padding:6px; } .weapon-tier-legend span,.weapon-tier-legend b { font-size:7px; } }
+
+
+/* 0.5.5 HD hangar assets and ship presentation */
+.menu-ship-hero, #menu-selected-ship-img { image-rendering:auto; backface-visibility:hidden; transform:translateZ(0); }
+.ship-card canvas { image-rendering:auto; }
+.ship-card { contain:layout paint; }
+.station-actions button[data-action="repair"] small { color:#91e8c1; }

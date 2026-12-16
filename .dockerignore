@@ -10,3 +10,5 @@ node_modules
 start-unix.sh
 README.md
 LICENSE.txt
+
+test/

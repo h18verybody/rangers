@@ -20,7 +20,7 @@
           </div>
         </div>
         <div class="menu-header-status"><span class="live-dot"></span> СВОБОДНЫЙ КОСМОС <i>·</i> SOLO / CO-OP ДО 8 ПИЛОТОВ</div>
-        <div class="menu-version-pill">0.5.1 <span>REALTIME BUILD</span></div>
+        <div class="menu-version-pill">0.5.4 <span>WEBSOCKET BUILD</span></div>
       </header>
 
       <nav class="menu-nav" aria-label="Главное меню">
@@ -71,7 +71,7 @@
         <div class="menu-ship-heading"><div class="menu-section-title"><span>АНГАР · ДОК 07</span><b>ВЫБЕРИ КОРАБЛЬ ДЛЯ ВЫЛЕТА</b></div><p>Пять корпусов · пять стилей боя</p></div>
         <div id="ship-cards" class="ship-cards" aria-label="Выбор корпуса"></div>
       </section>
-      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.1</span><span>NODE.JS SERVER · REALTIME MULTIPLAYER</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.5</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
     </div>
     <div id="settings-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="settings-backdrop" data-close-settings></div>
@@ -124,7 +124,7 @@
       <div class="station-head"><div><span class="card-label">СТАНЦИЯ ОБСЛУЖИВАНИЯ</span><h2 id="station-title">ГЕЛИОС</h2></div><span class="dock-indicator">● СТЫКОВКА ДОСТУПНА</span></div>
       <div class="station-actions">
         <button data-action="sell"><span class="action-key">1</span><b>Продать руду</b><small>12 кр. за единицу</small></button>
-        <button data-action="repair"><span class="action-key">2</span><b>Ремонт корпуса</b><small>0,7 кр. за 1% корпуса</small></button>
+        <button data-action="repair"><span class="action-key">2</span><b>Регенерация корпуса</b><small id="repair-rate-value">СЕЙЧАС: 0 HP/с</small><small id="repair-cost">100 кр. · ур. 1/50 · +0,5 HP/с</small></button>
         <button data-action="weapon"><span class="action-key">3</span><b>Улучшить орудия</b><small id="weapon-cost">180 кр. · ур. 2</small></button>
         <button data-action="engine"><span class="action-key">4</span><b>Улучшить двигатель</b><small id="engine-cost">150 кр. · ур. 2</small></button>
       </div>
