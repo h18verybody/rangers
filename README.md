@@ -2,7 +2,7 @@
 
 Самостоятельная браузерная космическая игра в духе космических RPG. Это фан-проект, вдохновлённый «Космическими рейнджерами 2», а не копия оригинальных игровых файлов или текстур.
 
-## Версия 0.5.7
+## Версия 0.5.8
 
 ### Исправление управления клавиатурой (0.5.1)
 
@@ -13,11 +13,11 @@
 ### Визуальная часть
 
 - Интерфейс увеличен примерно на 25% (на узких экранах масштаб адаптируется под размер окна).
-- Пять корпусов получили новые HD-модели: высокодетализированный прозрачный PNG-перехватчик и масштабируемые SVG-корпуса остальных классов.
+- Пять корпусов используют предоставленные HD top-down изображения с прозрачным фоном: скоростной, танк, ремонтник, боевой и ракетный.
 - Главная база «Гелиос» стала крупнее: кольцевые доки, радиальные причалы, жилые модули, центральный реактор и навигационные огни.
 
 - Новый широкий космический фон с туманностями и звёздными облаками.
-- Игровые корабли используют отдельные прозрачные HD-изображения и векторные SVG-модели.
+- Все пять игровых кораблей используют отдельные полноразмерные WebP-текстуры без уменьшения до 512 px.
 - Астероиды с объёмным каменным материалом, трещинами и кратерами.
 - Более читаемые снаряды, трассеры и самонаводящиеся ракеты.
 - Обновлённый ангар выбора корпуса в главном меню.
@@ -29,10 +29,10 @@
 | Быстрый | +18% к максимальной скорости и +12% к тяге | Перехватчик, догоняет и уклоняется |
 | Неуязвимый | 60 единиц щита вместо базовых 30 | Защитный крейсер |
 | Ремонтный | Восстанавливает корпус на 0,65 HP/с после короткой паузы без попаданий | Инженерный фрегат |
-| Миоплазменный | +25% к урону энергетических орудий | Штурмовой корабль |
+| Боевой | +25% к урону энергетических орудий | Штурмовик |
 | Пигамарный | Самонаводящиеся ракеты с повышенным уроном | Ракетный носитель |
 
-Эти бонусы — адаптация игровых идей оригинальных акриновых корпусов под более простую real-time модель «Предела». Например, оригинальный «Быстрый корпус» усиливает скорость двигателя, «Неуязвимый» — генератор защитного поля, «Ремонтный» — дроид, «Миоплазменный» — энергетическое/осколочное оружие, «Пигамарный» — ракетное оружие. Проценты и поведение в таблице — баланс этой самостоятельной игры, а не точные численные копии оригинала. Самонаведение ракет у Пигамарного корпуса — авторское дополнение; исходная идея бонуса взята из усиления ракетного оружия.
+Эти бонусы — адаптация игровых идей оригинальных акриновых корпусов под более простую real-time модель «Предела». Например, оригинальный «Быстрый корпус» усиливает скорость двигателя, «Неуязвимый» — генератор защитного поля, «Ремонтный» — дроид, боевой корпус — энергетическое/осколочное оружие, «Пигамарный» — ракетное оружие. Проценты и поведение в таблице — баланс этой самостоятельной игры, а не точные численные копии оригинала. Самонаведение ракет у Пигамарного корпуса — авторское дополнение; исходная идея бонуса взята из усиления ракетного оружия.
 
 ### Оптимизация
 
@@ -343,7 +343,7 @@ sudo systemctl restart predel
 
 ## Version 0.5.6 — supplied HD hulls, dynamic engines and map shield
 
-- Replaced all five playable hull images with the five user-provided high-resolution transparent renders, mapped in order: Fast, Aegis/Tank, Repair, Myoplasma/Combat, Pigamar/Rocket.
+- Replaced all five playable hull images with the five user-provided high-resolution transparent renders, mapped in order: Fast, Aegis/Tank, Repair, Combat, Pigamar/Rocket.
 - Rotated and trimmed the artwork so the ship nose points along the game's forward (+X) axis. Assets are delivered as high-quality WebP with alpha transparency.
 - Kept the shared ship behaviour: smoothed steering/interpolation, weapon projectiles, and tier-based engine plasma. Engine exhaust is now composited above the hull at per-ship nozzle locations; tier 5 remains violet.
 - Added a live blue energy barrier around all four world-map edges, with animated waves, emitter marks and travelling pulses. The existing server-side world bounds remain authoritative.
@@ -362,7 +362,7 @@ sudo systemctl restart predel
 - Reduced ship-selector preview backing canvases from 600×280 to 360×168.
 - Capped default high-DPI canvas scale at 1.5x with adaptive quality downscaling to 0.82x under load.
 
-The five hulls retain their established order: fast, aegis/tank, repair, myoplasma/combat, pigamar/rocket.
+The five hulls retain their established order: fast, aegis/tank, repair, combat, pigamar/rocket.
 
 
 ## Performance notes — 0.5.7
@@ -374,3 +374,26 @@ Gameplay no longer draws the full HD source on every frame: each hull is decoded
 Engine plume gradients and filament paths are generated once per colour tier and reused as bitmaps. Each animation frame now only performs transforms and `drawImage` calls for the cached plume. High-DPI rendering is capped at 1.5× and dynamically reduces to 0.82× if frame time remains poor.
 
 Actual FPS depends on the player's GPU, browser, display resolution and number of visible entities; this build has not been benchmarked on the user's VPS or gaming PC.
+
+
+## Версия 0.5.8 — поле границы и HD-модели
+
+- Пять последних top-down изображений подключены в прежнем порядке: быстрый, танк, ремонтник, боевой, ракетный.
+- Все корпуса обрезаны по прозрачной области и повёрнуты носом вверх без уменьшения исходного пиксельного разрешения.
+- Игровой Canvas использует полноразмерные изображения; 512px gameplay downscale удалён.
+- Перерисовка энергетического периметра оптимизирована: кэшированная повторяющаяся текстура и предварительно нарисованные импульсы вместо длинных shadowBlur/Bezier/gradient проходов.
+- Убран полноразмерный радиальный градиент сейф-зоны с каждого кадра.
+- Адаптивное качество Canvas быстрее снижает backing resolution при очень медленных кадрах, сохраняя исходные HD текстуры.
+
+
+### 0.5.8 — снижение нагрузки поля и возврат HD-текстур
+
+- Энергетическое поле границы мира переведено на один кэшированный повторяющийся CanvasPattern и заранее созданные спрайты импульсов вместо per-frame Bezier-сэмплов, длинных `shadowBlur`-проходов и градиентов.
+- Убран радиальный градиент-заливка большой сейф-зоны с каждого кадра; сохранены читаемые кольцевые контуры.
+- Эффекты выстрелов теперь используют кэшированные спрайты пуль/ракет, а не создают линейный и радиальный градиент для каждого снаряда на каждом кадре.
+- Пять последних моделей 1920×1080 обработаны без уменьшения пиксельного содержимого: альфа-обрезка, поворот на 180° и сохранение в WebP высокого качества. Нос направлен вверх, двигатели вниз.
+- Для боевого процесса используется полный исходный WebP, без промежуточного 512px gameplay canvas.
+- Адаптация backing scale Canvas стала быстрее реагировать на длинные кадры (пороговые значения 38/75 мс, диапазон масштаба 0.65–1.25).
+
+
+Проверка 0.5.8: `npm run check`, `node test/ship-upgrades.js`, `node test/ship-assets.js` и `node test/render-performance.js` проходят. Для полного `npm test` сначала установи зависимость `ws` командой `npm install`; WebSocket smoke-тест требует установленный пакет из `package.json`. FPS на целевом компьютере без реального прогона не гарантируется.

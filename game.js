@@ -29,9 +29,12 @@ let chatFocused = false;
 let selectedHull = 'fast';
 let canvasW = innerWidth, canvasH = innerHeight;
 let deviceScale = 1;
-// Cap the internal canvas scale at 1.5x. The previous 2x default quadrupled
-// pixel work on high-DPI displays without materially improving ship-sized sprites.
-let qualityScale = Math.min(window.devicePixelRatio || 1, 1.5);
+// Keep the initial canvas backing scale at 1x for predictable frame time.
+// Stable machines may recover up to 1.25x; slow machines step down to 0.65x.
+// The HD ship source images themselves remain full resolution.
+let qualityScale = Math.min(window.devicePixelRatio || 1, 1.0);
+const MAX_QUALITY_SCALE = 1.25;
+const MIN_QUALITY_SCALE = 0.65;
 let lastFrameAt = 0;
 let frameMsAverage = 16.7;
 let fpsFrames = 0;
@@ -59,7 +62,7 @@ asteroidTexture.decoding = 'async';
 asteroidTexture.src = 'asteroid-lava.png';
 asteroidTexture.onload = () => asteroidSpriteCache.clear();
 const shipImageCache = Object.create(null);
-const SHIP_ASSETS = { fast: 'ship-fast-057.webp', aegis: 'ship-aegis-057.webp', repair: 'ship-repair-057.webp', myoplasma: 'ship-myoplasma-057.webp', pigamar: 'ship-pigamar-057.webp' };
+const SHIP_ASSETS = { fast: 'ship-fast-058.webp', aegis: 'ship-aegis-058.webp', repair: 'ship-repair-058.webp', myoplasma: 'ship-combat-058.webp', pigamar: 'ship-pigamar-058.webp' };
 for (const [hullId, src] of Object.entries(SHIP_ASSETS)) {
   const image = new Image();
   image.onload = () => {
@@ -80,18 +83,10 @@ spaceBackground.src = 'space-nebula.jpg';
 
 function buildShipGameplayTexture(hullId, image) {
   if (!image || !image.naturalWidth || !image.naturalHeight) return;
-  // Menu keeps the HD source; gameplay uses a pre-scaled texture sized for
-  // the actual on-screen ship (avoids repeatedly sampling 1K+ source images).
-  const maxSide = 512;
-  const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-  const g = canvas.getContext('2d', { alpha: true });
-  g.imageSmoothingEnabled = true;
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(image, 0, 0, canvas.width, canvas.height);
-  shipGameplayCache.set(hullId, canvas);
+  // Keep the full-resolution original for both hangar and in-game drawing.
+  // drawImage scales it at display time; no destructive 512px downsampling.
+  // Decoding happens once when the Image finishes loading.
+  shipGameplayCache.set(hullId, image);
 }
 
 const stationNames = { helios: 'ГЕЛИОС', nadir: 'НАДИР', vesta: 'ВЕСТА' };
@@ -129,7 +124,7 @@ function readSettingsControls() {
 function resize() {
   canvasW = window.innerWidth;
   canvasH = window.innerHeight;
-  deviceScale = Math.min(window.devicePixelRatio || 1, qualityScale, 1.5);
+  deviceScale = Math.min(window.devicePixelRatio || 1, qualityScale, MAX_QUALITY_SCALE);
   canvas.width = Math.max(1, Math.floor(canvasW * deviceScale));
   canvas.height = Math.max(1, Math.floor(canvasH * deviceScale));
   canvas.style.width = `${canvasW}px`;
@@ -728,16 +723,25 @@ function drawSafeZone(camera) {
   if (!state?.safeZone) return;
   const z = state.safeZone, p = worldToScreen(z.x, z.y, camera);
   const r = z.radius;
-  if (p.x < -r-40 || p.y < -r-40 || p.x > canvasW+r+40 || p.y > canvasH+r+40) return;
+  if (p.x < -r-24 || p.y < -r-24 || p.x > canvasW+r+24 || p.y > canvasH+r+24) return;
+  // Keep the safe-zone boundary visible without repainting a huge translucent
+  // radial-gradient disk every frame. The old full-radius fill was expensive
+  // on integrated GPUs and high-DPI canvases.
   ctx.save();
-  const area = ctx.createRadialGradient(p.x,p.y,Math.max(1,r*.48),p.x,p.y,r);
-  area.addColorStop(0,'rgba(29,128,185,.035)'); area.addColorStop(1,'rgba(47,166,224,.095)');
-  ctx.fillStyle=area; ctx.beginPath(); ctx.arc(p.x,p.y,r,0,Math.PI*2); ctx.fill();
-  ctx.strokeStyle='rgba(77,205,255,.68)'; ctx.lineWidth=3; ctx.setLineDash([15,10]);
-  ctx.beginPath(); ctx.arc(p.x,p.y,r,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
-  ctx.strokeStyle='rgba(153,231,255,.38)'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.arc(p.x,p.y,z.baseRadius,0,Math.PI*2); ctx.stroke();
-  ctx.fillStyle='rgba(180,239,255,.9)'; ctx.font='bold 11px IBM Plex Mono, monospace'; ctx.textAlign='center';
-  ctx.fillText('СЕЙФ-ЗОНА · БАЗА ГЕЛИОС',p.x,p.y-r+24);
+  ctx.strokeStyle = 'rgba(77,205,255,.62)';
+  ctx.lineWidth = 2.2;
+  ctx.setLineDash([12, 12]);
+  ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = 'rgba(153,231,255,.28)';
+  ctx.lineWidth = 1.25;
+  ctx.beginPath(); ctx.arc(p.x, p.y, z.baseRadius, 0, Math.PI * 2); ctx.stroke();
+  if (p.y - r > -34 && p.y - r < canvasH + 22) {
+    ctx.fillStyle = 'rgba(180,239,255,.88)';
+    ctx.font = 'bold 11px IBM Plex Mono, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('СЕЙФ-ЗОНА · БАЗА ГЕЛИОС', p.x, p.y - r + 20);
+  }
   ctx.restore();
 }
 
@@ -1011,6 +1015,43 @@ function drawEnginePlume(x, y, length, width, color, edgeColor, time, seed = 0, 
   ctx.restore();
 }
 
+let boundaryTexture = null;
+let boundaryPulseTexture = null;
+let boundaryPattern = null;
+
+function getBoundaryTextures() {
+  if (boundaryTexture && boundaryPulseTexture && boundaryPattern) return;
+  // A tiny pre-rendered repeating field strip replaces per-frame sampled
+  // Bezier paths, 3 shadowBlur strokes, emitter loops and radial gradients.
+  const edge = document.createElement('canvas');
+  edge.width = 256; edge.height = 40;
+  const eg = edge.getContext('2d');
+  const halo = eg.createLinearGradient(0, 0, 0, 40);
+  halo.addColorStop(0, 'rgba(25,112,255,0)');
+  halo.addColorStop(.34, 'rgba(25,140,255,.10)');
+  halo.addColorStop(.5, 'rgba(70,190,255,.26)');
+  halo.addColorStop(.66, 'rgba(25,140,255,.10)');
+  halo.addColorStop(1, 'rgba(25,112,255,0)');
+  eg.fillStyle = halo; eg.fillRect(0, 0, 256, 40);
+  eg.fillStyle = 'rgba(73,174,255,.52)'; eg.fillRect(0, 19, 256, 2);
+  eg.fillStyle = 'rgba(185,240,255,.9)'; eg.fillRect(0, 19, 256, 1);
+  eg.fillStyle = 'rgba(109,207,255,.46)';
+  for (let x = 12; x < 256; x += 64) eg.fillRect(x, 12, 2, 16);
+  boundaryTexture = edge;
+  boundaryPattern = ctx.createPattern(edge, 'repeat');
+
+  const pulse = document.createElement('canvas');
+  pulse.width = pulse.height = 48;
+  const pg = pulse.getContext('2d');
+  const glow = pg.createRadialGradient(24, 24, 0, 24, 24, 23);
+  glow.addColorStop(0, 'rgba(233,250,255,.92)');
+  glow.addColorStop(.16, 'rgba(102,202,255,.72)');
+  glow.addColorStop(.48, 'rgba(37,130,255,.24)');
+  glow.addColorStop(1, 'rgba(20,90,255,0)');
+  pg.fillStyle = glow; pg.fillRect(0, 0, 48, 48);
+  boundaryPulseTexture = pulse;
+}
+
 function drawWorldBoundary(camera, now) {
   const world = state?.world;
   if (!world?.width || !world?.height) return;
@@ -1018,78 +1059,49 @@ function drawWorldBoundary(camera, now) {
   const right = world.width - camera.x + canvasW / 2;
   const top = -camera.y + canvasH / 2;
   const bottom = world.height - camera.y + canvasH / 2;
-  const time = now * 0.001;
-  const drawEdge = (horizontal, fixed, start, end, side) => {
-    const visibleStart = Math.max(-28, start);
-    const visibleEnd = Math.min((horizontal ? canvasW : canvasH) + 28, end);
-    if (visibleEnd <= visibleStart) return;
-    const span = visibleEnd - visibleStart;
-    const samples = Math.max(12, Math.ceil(span / 18));
-    const waveAt = (v) => Math.sin(v * .018 + time * 2.2) * 3.4 + Math.sin(v * .043 - time * 1.3) * 1.4;
-    const makePath = (offset = 0) => {
-      ctx.beginPath();
-      for (let i = 0; i <= samples; i++) {
-        const v = visibleStart + span * i / samples;
-        const wave = waveAt(v) + offset;
-        const x = horizontal ? v : fixed + wave;
-        const y = horizontal ? fixed + wave : v;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-    };
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    // Wide refractive wall, secondary energy contour, then the bright core.
-    makePath();
-    ctx.shadowColor = '#178bff'; ctx.shadowBlur = 30;
-    ctx.strokeStyle = 'rgba(25,112,255,.19)'; ctx.lineWidth = 28; ctx.stroke();
-    ctx.shadowBlur = 17;
-    ctx.strokeStyle = 'rgba(48,164,255,.30)'; ctx.lineWidth = 11; ctx.stroke();
-    ctx.shadowBlur = 9;
-    ctx.strokeStyle = 'rgba(113,214,255,.88)'; ctx.lineWidth = 2.1; ctx.stroke();
-    makePath(side === 'top' || side === 'left' ? 13 : -13);
-    ctx.shadowBlur = 10;
-    ctx.strokeStyle = 'rgba(74,164,255,.28)'; ctx.lineWidth = 1.1; ctx.setLineDash([12, 14]); ctx.stroke(); ctx.setLineDash([]);
+  const margin = 44;
+  const visible = {
+    top: top >= -margin && top <= canvasH + margin,
+    bottom: bottom >= -margin && bottom <= canvasH + margin,
+    left: left >= -margin && left <= canvasW + margin,
+    right: right >= -margin && right <= canvasW + margin
+  };
+  if (!visible.top && !visible.bottom && !visible.left && !visible.right) return;
+  getBoundaryTextures();
 
-    // Repeating field emitters make the perimeter read as an energy barrier.
-    const step = 76;
-    const first = Math.ceil(visibleStart / step) * step;
-    for (let v = first; v <= visibleEnd; v += step) {
-      const wave = waveAt(v);
-      const x = horizontal ? v : fixed + wave;
-      const y = horizontal ? fixed + wave : v;
-      const out = (side === 'top' || side === 'left') ? -1 : 1;
-      ctx.shadowBlur = 8;
-      ctx.strokeStyle = 'rgba(92,197,255,.48)'; ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      if (horizontal) { ctx.moveTo(x, y - out * 8); ctx.lineTo(x, y + out * 8); }
-      else { ctx.moveTo(x - out * 8, y); ctx.lineTo(x + out * 8, y); }
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(196,244,255,.9)'; ctx.beginPath(); ctx.arc(x, y, 1.7 + .7 * Math.sin(time * 4 + v), 0, Math.PI * 2); ctx.fill();
+  const drawHorizontal = (y) => {
+    const x0 = Math.max(-margin, left), x1 = Math.min(canvasW + margin, right);
+    if (x1 <= x0) return;
+    ctx.fillStyle = boundaryPattern;
+    ctx.fillRect(x0, y - 20, x1 - x0, 40);
+    for (let i = 0; i < 2; i++) {
+      const t = (now * .000055 + i * .5) % 1;
+      const x = x0 + (x1 - x0) * t;
+      ctx.drawImage(boundaryPulseTexture, x - 24, y - 24, 48, 48);
     }
-    // Traveling plasma packets move along the entire map edge.
-    for (let i = 0; i < 3; i++) {
-      const t = (time * .105 + i / 3) % 1;
-      const v = visibleStart + span * t;
-      const wave = waveAt(v);
-      const x = horizontal ? v : fixed + wave;
-      const y = horizontal ? fixed + wave : v;
-      const pulse = .65 + .35 * Math.sin(time * 6 + i * 2.1);
-      const glow = ctx.createRadialGradient(x, y, 0, x, y, 18);
-      glow.addColorStop(0, `rgba(218,248,255,${.85 * pulse})`);
-      glow.addColorStop(.24, `rgba(74,180,255,${.6 * pulse})`);
-      glow.addColorStop(1, 'rgba(36,125,255,0)');
-      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, 18, 0, Math.PI * 2); ctx.fill();
+  };
+  const drawVertical = (x) => {
+    const y0 = Math.max(-margin, top), y1 = Math.min(canvasH + margin, bottom);
+    if (y1 <= y0) return;
+    ctx.save();
+    ctx.translate(x, y0);
+    ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = boundaryPattern;
+    ctx.fillRect(0, -20, y1 - y0, 40);
+    for (let i = 0; i < 2; i++) {
+      const t = (now * .000055 + i * .5) % 1;
+      const y = (y1 - y0) * t;
+      ctx.drawImage(boundaryPulseTexture, y - 24, -24, 48, 48);
     }
     ctx.restore();
   };
 
-  // Draw only the edges that are currently near the viewport.
-  if (top >= -80 && top <= canvasH + 80) drawEdge(true, top, left, right, 'top');
-  if (bottom >= -80 && bottom <= canvasH + 80) drawEdge(true, bottom, left, right, 'bottom');
-  if (left >= -80 && left <= canvasW + 80) drawEdge(false, left, top, bottom, 'left');
-  if (right >= -80 && right <= canvasW + 80) drawEdge(false, right, top, bottom, 'right');
+  // Four cached-texture blits at most. No per-frame path tessellation,
+  // shadowBlur passes, dashed emitter loops or gradient construction.
+  if (visible.top) drawHorizontal(top);
+  if (visible.bottom) drawHorizontal(bottom);
+  if (visible.left) drawVertical(left);
+  if (visible.right) drawVertical(right);
 }
 
 function drawShip(entity, camera, enemy = false) {
@@ -1117,7 +1129,7 @@ function drawShip(entity, camera, enemy = false) {
 
   ctx.save();
   ctx.translate(p.x, p.y);
-  // Uploaded assets are nose-up. The server heading is measured from +X,
+  // Version 0.5.8 assets are cropped and rotated nose-up. The server heading is measured from +X,
   // so +90 degrees aligns the top-facing art with movement/turn direction.
   // Procedural enemy sprites already point +X and need no offset.
   ctx.rotate((entity.angle || 0) + (realAsset ? Math.PI / 2 : 0));
@@ -1152,53 +1164,69 @@ function drawShip(entity, camera, enemy = false) {
   }
 }
 
-function drawBullet(b, camera) {
-  const p = worldToScreen(b.x, b.y, camera);
-  if (p.x < -24 || p.y < -24 || p.x > canvasW + 24 || p.y > canvasH + 24) return;
-  const starMissile = b.kind === 'star-missile';
-  const missile = b.kind === 'missile' || starMissile;
-  const plasma = b.kind === 'plasma';
-  const tier = Number(b.weaponLevel) || 1;
-  const color = b.team === 'enemy' ? '#ff778e' : weaponTierColor(tier);
-  const angle = Math.atan2(b.vy || 0, b.vx || 0);
-  const pulse = .78 + .22 * Math.sin(performance.now() * .018 + (b.x || 0) * .03);
-  const len = missile ? (starMissile ? 23 : 19) : plasma ? 14 : 11;
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.rotate(angle);
-  ctx.globalAlpha = .72 * pulse;
-  const trail = ctx.createLinearGradient(-len * 2.8, 0, 4, 0);
-  trail.addColorStop(0, 'rgba(0,0,0,0)'); trail.addColorStop(.55, `${color}66`); trail.addColorStop(1, color);
-  ctx.strokeStyle = trail; ctx.lineWidth = missile ? 5 : 3;
-  ctx.beginPath(); ctx.moveTo(-len * 2.8, 0); ctx.lineTo(1, 0); ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = color;
+const bulletSpriteCache = new Map();
+function getBulletSprite(kind, color) {
+  const key = `${kind}|${color}`;
+  if (bulletSpriteCache.has(key)) return bulletSpriteCache.get(key);
+  const missile = kind === 'missile' || kind === 'star-missile';
+  const starMissile = kind === 'star-missile';
+  const plasma = kind === 'plasma';
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 44;
+  const g = c.getContext('2d');
+  const ox = 108, oy = 22;
+  const trail = g.createLinearGradient(8, oy, ox, oy);
+  trail.addColorStop(0, 'rgba(0,0,0,0)');
+  trail.addColorStop(.55, `${color}66`);
+  trail.addColorStop(1, color);
+  g.strokeStyle = trail;
+  g.lineWidth = missile ? 5 : 3;
+  g.beginPath(); g.moveTo(6, oy); g.lineTo(ox, oy); g.stroke();
+
   if (starMissile) {
-    // A red five-point warhead appears at weapon tier 5.
-    const rotation = performance.now() * .006;
-    ctx.rotate(rotation);
-    ctx.beginPath();
+    g.fillStyle = '#ff344d'; g.strokeStyle = '#ffd8d8'; g.lineWidth = 1.1;
+    g.beginPath();
     for (let i = 0; i < 10; i++) {
       const a = -Math.PI / 2 + i * Math.PI / 5;
       const radius = i % 2 === 0 ? 9 : 4;
-      const x = Math.cos(a) * radius, y = Math.sin(a) * radius;
-      if (!i) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      const x = ox + Math.cos(a) * radius, y = oy + Math.sin(a) * radius;
+      if (!i) g.moveTo(x, y); else g.lineTo(x, y);
     }
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#ffd8d8'; ctx.lineWidth = 1.1; ctx.stroke();
-    ctx.fillStyle = '#fff1f1'; ctx.beginPath(); ctx.arc(0,0,1.8,0,Math.PI*2); ctx.fill();
+    g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#fff1f1'; g.beginPath(); g.arc(ox, oy, 1.8, 0, Math.PI * 2); g.fill();
   } else if (missile) {
-    ctx.beginPath(); ctx.moveTo(10,0); ctx.lineTo(-7,-4.6); ctx.lineTo(-4,-1.2); ctx.lineTo(-9,0); ctx.lineTo(-4,1.2); ctx.lineTo(-7,4.6); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#d9f7ff'; ctx.fillRect(-3,-1.1,7,2.2);
-    ctx.fillStyle = `${color}bb`; ctx.beginPath(); ctx.moveTo(-7,-2.5); ctx.lineTo(-14,-5); ctx.lineTo(-11,0); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(-7,2.5); ctx.lineTo(-14,5); ctx.lineTo(-11,0); ctx.closePath(); ctx.fill();
+    g.fillStyle = color;
+    g.beginPath(); g.moveTo(ox + 10, oy); g.lineTo(ox - 7, oy - 4.6); g.lineTo(ox - 4, oy - 1.2); g.lineTo(ox - 9, oy); g.lineTo(ox - 4, oy + 1.2); g.lineTo(ox - 7, oy + 4.6); g.closePath(); g.fill();
+    g.fillStyle = '#d9f7ff'; g.fillRect(ox - 3, oy - 1.1, 7, 2.2);
+    g.fillStyle = `${color}bb`;
+    g.beginPath(); g.moveTo(ox - 7, oy - 2.5); g.lineTo(ox - 14, oy - 5); g.lineTo(ox - 11, oy); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(ox - 7, oy + 2.5); g.lineTo(ox - 14, oy + 5); g.lineTo(ox - 11, oy); g.closePath(); g.fill();
   } else {
     const radius = plasma ? 4.1 : 3.1;
-    const glow = ctx.createRadialGradient(0,0,1,0,0,radius*3.4);
+    const glow = g.createRadialGradient(ox, oy, 1, ox, oy, radius * 3.4);
     glow.addColorStop(0, '#ffffff'); glow.addColorStop(.25, color); glow.addColorStop(1, `${color}00`);
-    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0,0,radius*3.4,0,Math.PI*2); ctx.fill();
-    ctx.fillStyle = '#f4fdff'; ctx.beginPath(); ctx.arc(0,0,radius*.7,0,Math.PI*2); ctx.fill();
+    g.fillStyle = glow; g.beginPath(); g.arc(ox, oy, radius * 3.4, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#f4fdff'; g.beginPath(); g.arc(ox, oy, radius * .7, 0, Math.PI * 2); g.fill();
   }
+  const result = { canvas: c, ox, oy };
+  bulletSpriteCache.set(key, result);
+  return result;
+}
+
+function drawBullet(b, camera) {
+  const p = worldToScreen(b.x, b.y, camera);
+  if (p.x < -32 || p.y < -32 || p.x > canvasW + 32 || p.y > canvasH + 32) return;
+  const kind = b.kind || 'laser';
+  const tier = Number(b.weaponLevel) || 1;
+  const color = b.team === 'enemy' ? '#ff778e' : weaponTierColor(tier);
+  const angle = Math.atan2(b.vy || 0, b.vx || 0);
+  const pulse = .82 + .18 * Math.sin(performance.now() * .018 + (b.x || 0) * .03);
+  const sprite = getBulletSprite(kind, color);
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(angle);
+  ctx.globalAlpha = pulse;
+  ctx.drawImage(sprite.canvas, -sprite.ox, -sprite.oy);
   ctx.restore();
 }
 function drawRadar(now) {
@@ -1255,11 +1283,18 @@ function updatePerformance(now) {
   if (now - fpsWindowAt >= 1000) {
     $('fps-display').textContent = `${Math.round(fpsFrames * 1000 / (now - fpsWindowAt))} FPS`;
     fpsFrames = 0; fpsWindowAt = now;
-    if (slowWindowFrames > 36 && qualityScale > .82) {
-      qualityScale = Math.max(.82, qualityScale - .10);
-      slowWindowFrames = 0; resize();
-    } else if (goodWindowFrames > 280 && qualityScale < Math.min(window.devicePixelRatio || 1, 1.5)) {
-      qualityScale = Math.min(Math.min(window.devicePixelRatio || 1, 1.5), qualityScale + .05);
+    const maxScale = Math.min(window.devicePixelRatio || 1, MAX_QUALITY_SCALE);
+    // React quickly to sustained slow frames. At 5 FPS the old frame-count
+    // threshold took many seconds to reduce resolution; this time-based check
+    // lowers only the canvas backing resolution, never the HD ship source art.
+    if (frameMsAverage > 75 && qualityScale > MIN_QUALITY_SCALE) {
+      qualityScale = Math.max(MIN_QUALITY_SCALE, qualityScale - .16);
+      slowWindowFrames = 0; goodWindowFrames = 0; resize();
+    } else if (frameMsAverage > 38 && qualityScale > MIN_QUALITY_SCALE) {
+      qualityScale = Math.max(MIN_QUALITY_SCALE, qualityScale - .08);
+      slowWindowFrames = 0; goodWindowFrames = 0; resize();
+    } else if (goodWindowFrames > 240 && frameMsAverage < 20 && qualityScale < maxScale) {
+      qualityScale = Math.min(maxScale, qualityScale + .025);
       goodWindowFrames = 0; resize();
     }
   }
