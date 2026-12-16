@@ -354,7 +354,7 @@ function getAimAngle() {
 }
 
 async function syncState(now) {
-  if (!session || !state || syncInFlight || now - lastSyncAt < 65) return;
+  if (!session || !state || syncInFlight || now - lastSyncAt < 80) return;
   lastSyncAt = now;
   syncInFlight = true;
   const input = {
@@ -363,7 +363,7 @@ async function syncState(now) {
     boost: Boolean(keys.w && wDownAt && now - wDownAt > 520), shoot: mouse.down && !chatFocused, aimAngle: getAimAngle()
   };
   try {
-    const fresh = await api('/api/sync', { ...session, input });
+    const fresh = await api('/api/sync', { ...session, input, chatVersion: Number.isSafeInteger(state.chatVersion) ? state.chatVersion : -1 });
     const previousMe = state.players.find(p => p.id === session.player);
     const freshMe = fresh.players.find(p => p.id === session.player);
     if (freshMe && previousMe && freshMe.weaponLevel > previousMe.weaponLevel) {
@@ -376,7 +376,7 @@ async function syncState(now) {
     stateReceivedAt = performance.now();
     if (state.me?.notice && state.me.notice !== lastNotice) { lastNotice = state.me.notice; showToast(state.me.notice); }
     renderHud();
-    renderChat(state.chat || []);
+    if (Array.isArray(state.chat)) renderChat(state.chat);
   } catch (err) {
     if (Date.now() - netErrorAt > 3000) { showToast(err.message || 'Потеряна связь с сервером…'); netErrorAt = Date.now(); }
   } finally {

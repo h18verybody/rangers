@@ -1,0 +1,12 @@
+.git
+.gitignore
+.env
+node_modules
+*.log
+.DS_Store
+*.zip
+*.bat
+*.ps1
+start-unix.sh
+README.md
+LICENSE.txt

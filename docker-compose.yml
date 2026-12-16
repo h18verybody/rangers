@@ -1,0 +1,45 @@
+services:
+  predel:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: predel-space-rangers:latest
+    container_name: predel
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${GAME_PORT:-8080}:8080"
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "8080"
+      MAX_ROOMS: "${MAX_ROOMS:-32}"
+      MAX_ROOM_BULLETS: "${MAX_ROOM_BULLETS:-384}"
+      NODE_OPTIONS: "--max-old-space-size=${NODE_HEAP_LIMIT_MB:-256}"
+    mem_limit: "${CONTAINER_MEMORY_LIMIT:-384m}"
+    mem_reservation: 128m
+    cpus: "${CPU_LIMIT:-1.0}"
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    stop_grace_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s

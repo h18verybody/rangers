@@ -7,6 +7,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const SHIP_TYPES = require('./ships.js');
 
 const ROOT = __dirname;
@@ -14,6 +15,11 @@ const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || '0.0.0.0';
 const WORLD = { width: 3200, height: 2400 };
 const MAX_PLAYERS = 8;
+const MAX_ROOMS = Math.max(1, Number.parseInt(process.env.MAX_ROOMS || '32', 10) || 32);
+const MAX_ROOM_BULLETS = Math.max(128, Number.parseInt(process.env.MAX_ROOM_BULLETS || '384', 10) || 384);
+const MAX_BODY_BYTES = 8 * 1024;
+const PLAYER_IDLE_MS = 45000;
+const EMPTY_ROOM_TTL_MS = 120000;
 const SAFE_ZONE = { x: 1600, y: 1200, radius: 520, baseRadius: 260 };
 const TICK_MS = 1000 / 30;
 const rooms = new Map();
@@ -62,6 +68,19 @@ const roomCode = () => {
   return Array.from({ length: 5 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
 };
 
+function addChat(room, message) {
+  room.chat.push(message);
+  if (room.chat.length > 40) room.chat.shift();
+  room.chatVersion++;
+}
+
+function addBullet(room, bullet) {
+  // Hard cap prevents pathological fire/input rates from growing room memory.
+  if (room.bullets.length >= MAX_ROOM_BULLETS) return false;
+  room.bullets.push(bullet);
+  return true;
+}
+
 function createAsteroids(count = 56) {
   const out = [];
   for (let i = 0; i < count; i++) {
@@ -90,6 +109,9 @@ function createRoom(code, mode = 'coop', settings = defaultSettings()) {
     bullets: [],
     stations,
     chat: [],
+    chatVersion: 0,
+    snapshotCache: null,
+    snapshotCacheAt: -1,
     nextEnemyAt: Date.now() + 1800,
     nextWaveAt: Date.now() + 5000,
     lastSnapshotAt: 0,
@@ -145,8 +167,7 @@ function spawnPlayer(room, name, hullId = 'fast') {
     for (let i = 0; i < initialEnemies; i++) spawnEnemy(room);
     room.started = true;
   }
-  room.chat.push({ id: makeId(), name: 'СИСТЕМА', text: `${name} подключился к сектору.`, ts: Date.now(), system: true });
-  room.chat = room.chat.slice(-40);
+  addChat(room, { id: makeId(), name: 'СИСТЕМА', text: `${name} подключился к сектору.`, ts: Date.now(), system: true });
   return player;
 }
 
@@ -205,9 +226,9 @@ function updateRoom(room, dt) {
 
   // Remove abandoned pilots.
   for (const [id, p] of room.players) {
-    if (now - p.lastSeen > 45000) {
+    if (now - p.lastSeen > PLAYER_IDLE_MS) {
       room.players.delete(id);
-      room.chat.push({ id: makeId(), name: 'СИСТЕМА', text: `${p.name} потерял связь.`, ts: now, system: true });
+      addChat(room, { id: makeId(), name: 'СИСТЕМА', text: `${p.name} потерял связь.`, ts: now, system: true });
     }
   }
   if (!room.players.size) return;
@@ -283,7 +304,7 @@ function updateRoom(room, dt) {
         const aa = a + offset;
         const sideOffset = missileCount === 1 ? 0 : centered * 8;
         const perpendicularX = -Math.sin(aa), perpendicularY = Math.cos(aa);
-        room.bullets.push({ id: makeId(), owner: p.id, team: 'player', kind: isMissile ? missileKind : (p.hullId === 'myoplasma' ? 'plasma' : 'bolt'),
+        addBullet(room, { id: makeId(), owner: p.id, team: 'player', kind: isMissile ? missileKind : (p.hullId === 'myoplasma' ? 'plasma' : 'bolt'),
           weaponLevel: p.weaponLevel, speed: shotSpeed,
           x: p.x + Math.cos(aa) * 28 + perpendicularX * sideOffset, y: p.y + Math.sin(aa) * 28 + perpendicularY * sideOffset,
           vx: p.vx * 0.25 + Math.cos(aa) * shotSpeed, vy: p.vy * 0.25 + Math.sin(aa) * shotSpeed,
@@ -293,7 +314,7 @@ function updateRoom(room, dt) {
         const side = 0.11;
         for (const sign of [-1, 1]) {
           const aa = a + sign * side;
-          room.bullets.push({ id: makeId(), owner: p.id, team: 'player', kind: 'bolt', weaponLevel: p.weaponLevel, x: p.x + Math.cos(aa) * 23, y: p.y + Math.sin(aa) * 23,
+          addBullet(room, { id: makeId(), owner: p.id, team: 'player', kind: 'bolt', weaponLevel: p.weaponLevel, x: p.x + Math.cos(aa) * 23, y: p.y + Math.sin(aa) * 23,
             vx: p.vx * 0.25 + Math.cos(aa) * 650, vy: p.vy * 0.25 + Math.sin(aa) * 650,
             life: 0.9, damage: hull.stats.weaponDamage, radius: 3, angle: aa });
         }
@@ -330,7 +351,7 @@ function updateRoom(room, dt) {
       const spread = rand(-0.07, 0.07), aa = a + spread;
       const baseDamage = room.mode === 'solo' ? (e.type === 'raider' ? 9 : 6) : (e.type === 'raider' ? 13 : 9);
       const damage = Math.max(0.5, baseDamage * (1 + room.settings.mobDamage / 100));
-      room.bullets.push({ id: makeId(), owner: e.id, team: 'enemy', x: e.x + Math.cos(aa) * 23, y: e.y + Math.sin(aa) * 23,
+      addBullet(room, { id: makeId(), owner: e.id, team: 'enemy', x: e.x + Math.cos(aa) * 23, y: e.y + Math.sin(aa) * 23,
         vx: Math.cos(aa) * 420, vy: Math.sin(aa) * 420, life: 1.9, damage, radius: 5 });
       e.fireAt = now + (e.type === 'raider' ? 1350 : 1750);
     }
@@ -415,55 +436,94 @@ function updateRoom(room, dt) {
   room.asteroids = room.asteroids.filter(a => !a._dead);
 }
 
-function publicState(room, playerId) {
-  const me = room.players.get(playerId);
-  if (!me) return null;
-  const now = Date.now();
-  const players = Array.from(room.players.values()).map(p => ({
-    id: p.id, name: p.name, hullId: p.hullId, x: p.x, y: p.y, vx: p.vx, vy: p.vy, angle: p.angle,
-    hp: p.hp, maxHp: p.maxHp, shield: p.shield, maxShield: p.maxShield, boost: p.boost, ore: p.ore, credits: p.credits,
-    kills: p.kills, color: p.color, weaponLevel: p.weaponLevel, engineLevel: p.engineLevel,
-    score: p.score, deaths: p.deaths, respawnIn: p.hp <= 0 ? Math.max(0, p.respawnAt - now) : 0
-  }));
-  return {
-    room: room.code, mode: room.mode, maxPlayers: room.maxPlayers, world: WORLD, serverTime: now, wave: room.wave,
-    settings: room.settings, safeZone: room.safeZone,
-    me: { id: me.id, name: me.name, notice: me.notice, docked: Boolean(nearestStation(room, me)) },
-    players,
+function getRoomSnapshot(room) {
+  // All clients in a room consume the same simulation snapshot. Build these
+  // arrays once per 30 Hz world tick instead of once per requesting player.
+  if (room.snapshotCache && room.snapshotCacheAt === room.worldTime) return room.snapshotCache;
+  room.snapshotCacheAt = room.worldTime;
+  room.snapshotCache = {
+    room: room.code, mode: room.mode, maxPlayers: room.maxPlayers, world: WORLD,
+    serverTime: Date.now(), wave: room.wave, settings: room.settings, safeZone: room.safeZone,
+    players: Array.from(room.players.values()).map(p => ({
+      id: p.id, name: p.name, hullId: p.hullId, x: p.x, y: p.y, vx: p.vx, vy: p.vy, angle: p.angle,
+      hp: p.hp, maxHp: p.maxHp, shield: p.shield, maxShield: p.maxShield, boost: p.boost, ore: p.ore, credits: p.credits,
+      kills: p.kills, color: p.color, weaponLevel: p.weaponLevel, engineLevel: p.engineLevel,
+      score: p.score, deaths: p.deaths, respawnIn: p.hp <= 0 ? Math.max(0, p.respawnAt - Date.now()) : 0
+    })),
     enemies: room.enemies.map(e => ({ id: e.id, type: e.type, x: e.x, y: e.y, vx: e.vx, vy: e.vy, angle: e.angle, hp: e.hp, maxHp: e.maxHp, radius: e.radius })),
     asteroids: room.asteroids.map(a => ({ id: a.id, x: a.x, y: a.y, r: a.r, hp: a.hp, maxHp: a.maxHp, seed: a.seed })),
     bullets: room.bullets.map(b => ({ id: b.id, team: b.team, kind: b.kind || 'bolt', weaponLevel: b.weaponLevel || 1, x: b.x, y: b.y, vx: b.vx, vy: b.vy, angle: b.angle, radius: b.radius })),
     stations: room.stations,
-    chat: room.chat.slice(-30),
     playerCount: room.players.size
+  };
+  return room.snapshotCache;
+}
+
+function publicState(room, playerId, knownChatVersion = -1) {
+  const me = room.players.get(playerId);
+  if (!me) return null;
+  const common = getRoomSnapshot(room);
+  return {
+    ...common,
+    me: { id: me.id, name: me.name, notice: me.notice, docked: Boolean(nearestStation(room, me)) },
+    chatVersion: room.chatVersion,
+    // null means no new chat; the browser keeps its existing transcript.
+    chat: knownChatVersion === room.chatVersion ? null : room.chat.slice(-30)
   };
 }
 
 function sendJson(res, status, data) {
-  const body = JSON.stringify(data);
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
+  const body = Buffer.from(JSON.stringify(data));
+  const headers = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Vary': 'Accept-Encoding',
+    'X-Content-Type-Options': 'nosniff'
+  };
+  const acceptEncoding = res.req?.headers?.['accept-encoding'] || '';
+  if (body.length >= 512 && /\bgzip\b/.test(acceptEncoding)) {
+    headers['Content-Encoding'] = 'gzip';
+    res.writeHead(status, headers);
+    const gzip = zlib.createGzip({ level: zlib.constants.Z_BEST_SPEED });
+    gzip.on('error', () => res.destroy());
+    gzip.pipe(res);
+    gzip.end(body);
+    return;
+  }
+  headers['Content-Length'] = body.length;
+  res.writeHead(status, headers);
   res.end(body);
 }
 
 function readJson(req) {
   return new Promise((resolve, reject) => {
-    let body = '';
+    const chunks = [];
+    let bytes = 0;
+    let rejected = false;
     req.on('data', chunk => {
-      body += chunk;
-      if (body.length > 32_000) { reject(new Error('Слишком большой запрос')); req.destroy(); }
+      if (rejected) return;
+      bytes += chunk.length;
+      if (bytes > MAX_BODY_BYTES) {
+        rejected = true;
+        reject(new Error('Слишком большой запрос'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
     });
     req.on('end', () => {
-      try { resolve(body ? JSON.parse(body) : {}); }
+      if (rejected) return;
+      try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); }
       catch { reject(new Error('Некорректный JSON')); }
     });
-    req.on('error', reject);
+    req.on('error', err => { if (!rejected) reject(err); });
   });
 }
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' });
+    res.writeHead(204, { 'Allow': 'GET, POST, OPTIONS' });
     return res.end();
   }
   if (url.pathname.startsWith('/api/')) {
@@ -474,6 +534,7 @@ const server = http.createServer(async (req, res) => {
         const wanted = cleanText(data.room, 5).toUpperCase();
         let room;
         if (!wanted) {
+          if (rooms.size >= MAX_ROOMS) return sendJson(res, 503, { error: 'Сервер достиг лимита активных комнат. Попробуйте позже.' });
           let code; do { code = roomCode(); } while (rooms.has(code));
           room = createRoom(code, data.mode === 'solo' ? 'solo' : 'coop', data.settings); rooms.set(code, room);
         } else {
@@ -496,7 +557,9 @@ const server = http.createServer(async (req, res) => {
         const p = room.players.get(id);
         if (!p) return sendJson(res, 404, { error: 'Пилот не найден. Переподключитесь к комнате.' });
         p.lastSeen = Date.now();
-        return sendJson(res, 200, publicState(room, id));
+        const chatVersionParam = url.searchParams.get('chatVersion');
+        const chatVersion = chatVersionParam === null ? -1 : Number(chatVersionParam);
+        return sendJson(res, 200, publicState(room, id, Number.isSafeInteger(chatVersion) ? chatVersion : -1));
       }
       if (req.method === 'POST' && url.pathname === '/api/sync') {
         const data = await readJson(req);
@@ -510,7 +573,8 @@ const server = http.createServer(async (req, res) => {
           aimAngle: Number.isFinite(i.aimAngle) ? clamp(i.aimAngle, -Math.PI * 2, Math.PI * 2) : p.angle
         };
         p.lastSeen = Date.now();
-        return sendJson(res, 200, publicState(room, p.id));
+        const chatVersion = Number.isSafeInteger(data.chatVersion) ? data.chatVersion : -1;
+        return sendJson(res, 200, publicState(room, p.id, chatVersion));
       }
       if (req.method === 'POST' && url.pathname === '/api/input') {
         const data = await readJson(req);
@@ -541,8 +605,7 @@ const server = http.createServer(async (req, res) => {
         if (!p) return sendJson(res, 404, { error: 'Пилот не найден.' });
         const text = cleanText(data.text, 180);
         if (!text) return sendJson(res, 400, { error: 'Пустое сообщение.' });
-        room.chat.push({ id: makeId(), name: p.name, text, ts: Date.now(), color: p.color });
-        room.chat = room.chat.slice(-40);
+        addChat(room, { id: makeId(), name: p.name, text, ts: Date.now(), color: p.color });
         p.lastSeen = Date.now();
         return sendJson(res, 200, { ok: true });
       }
@@ -552,7 +615,7 @@ const server = http.createServer(async (req, res) => {
         const p = room && room.players.get(cleanText(data.player, 32));
         if (p) {
           room.players.delete(p.id);
-          room.chat.push({ id: makeId(), name: 'СИСТЕМА', text: `${p.name} покинул сектор.`, ts: Date.now(), system: true });
+          addChat(room, { id: makeId(), name: 'СИСТЕМА', text: `${p.name} покинул сектор.`, ts: Date.now(), system: true });
         }
         return sendJson(res, 200, { ok: true });
       }
@@ -567,24 +630,50 @@ const server = http.createServer(async (req, res) => {
   if (!file.startsWith(ROOT + path.sep) && file !== path.join(ROOT, 'index.html')) {
     res.writeHead(403); return res.end('Forbidden');
   }
-  fs.readFile(file, (err, contents) => {
-    if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-    res.end(contents);
+  fs.stat(file, (statError, stats) => {
+    if (statError || !stats.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
+    const ext = path.extname(file).toLowerCase();
+    const etag = `\"${stats.size.toString(16)}-${Math.trunc(stats.mtimeMs).toString(16)}\"`;
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag }); return res.end(); }
+    const cacheControl = ext === '.html' ? 'no-cache' : 'public, max-age=300';
+    res.writeHead(200, {
+      'Content-Type': MIME[ext] || 'application/octet-stream',
+      'Content-Length': stats.size,
+      'Cache-Control': cacheControl,
+      'ETag': etag,
+      'Last-Modified': stats.mtime.toUTCString(),
+      'X-Content-Type-Options': 'nosniff'
+    });
+    const stream = fs.createReadStream(file);
+    stream.on('error', () => { if (!res.headersSent) res.writeHead(500); res.destroy(); });
+    stream.pipe(res);
   });
 });
 
-setInterval(() => {
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
+server.requestTimeout = 15000;
+
+const tickTimer = setInterval(() => {
   const dt = TICK_MS / 1000;
+  const now = Date.now();
   for (const [code, room] of rooms) {
-    if (!room.players.size && Date.now() - room.createdAt > 120000) { rooms.delete(code); continue; }
+    if (!room.players.size && now - room.createdAt > EMPTY_ROOM_TTL_MS) { rooms.delete(code); continue; }
     updateRoom(room, dt);
   }
 }, TICK_MS);
 
 server.listen(PORT, HOST, () => {
   console.log(`\n🚀 Star Rangers Online запущена: http://localhost:${PORT}`);
-  console.log(`Слушает ${HOST}:${PORT}. Для друзей в локальной сети используйте IP этого компьютера.\n`);
+  console.log(`Слушает ${HOST}:${PORT}. Активных комнат: до ${MAX_ROOMS}; лимит снарядов на комнату: ${MAX_ROOM_BULLETS}.\n`);
 });
 
-process.on('SIGINT', () => { console.log('\nОстановка сервера...'); server.close(() => process.exit(0)); });
+function shutdown(signal) {
+  console.log(`\nПолучен ${signal}, завершаю сервер...`);
+  clearInterval(tickTimer);
+  server.close(() => process.exit(0));
+  server.closeIdleConnections?.();
+  setTimeout(() => process.exit(0), 8000).unref();
+}
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
