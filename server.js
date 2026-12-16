@@ -37,6 +37,7 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.ico': 'image/x-icon'
@@ -806,7 +807,7 @@ const server = http.createServer(async (req, res) => {
     // Revalidate executable assets on every navigation so a freshly deployed
     // game.js cannot be paired with a cached client using the old HTTP API.
     // Large image assets may stay cached for a day; ETag still allows revalidation.
-    const cacheControl = ['.png', '.jpg', '.jpeg', '.ico'].includes(ext)
+    const cacheControl = ['.png', '.webp', '.jpg', '.jpeg', '.ico'].includes(ext)
       ? 'public, max-age=86400' : 'no-cache';
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',

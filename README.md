@@ -2,7 +2,7 @@
 
 Самостоятельная браузерная космическая игра в духе космических RPG. Это фан-проект, вдохновлённый «Космическими рейнджерами 2», а не копия оригинальных игровых файлов или текстур.
 
-## Версия 0.5.5
+## Версия 0.5.6
 
 ### Исправление управления клавиатурой (0.5.1)
 
@@ -339,3 +339,14 @@ sudo systemctl restart predel
 - Upgrade cost is 100 credits plus 40 credits for each already-owned repair level.
 - Regeneration starts after 2.6 seconds without damage. The Repair hull retains its innate +0.65 HP/s bonus, which stacks with station upgrades.
 - Added unit tests for repair costs, rate progression, max level and smooth turn acceleration/deceleration.
+
+
+## Version 0.5.6 — supplied HD hulls, dynamic engines and map shield
+
+- Replaced all five playable hull images with the five user-provided high-resolution transparent renders, mapped in order: Fast, Aegis/Tank, Repair, Myoplasma/Combat, Pigamar/Rocket.
+- Rotated and trimmed the artwork so the ship nose points along the game's forward (+X) axis. Assets are delivered as high-quality WebP with alpha transparency.
+- Kept the shared ship behaviour: smoothed steering/interpolation, weapon projectiles, and tier-based engine plasma. Engine exhaust is now composited above the hull at per-ship nozzle locations; tier 5 remains violet.
+- Added a live blue energy barrier around all four world-map edges, with animated waves, emitter marks and travelling pulses. The existing server-side world bounds remain authoritative.
+- Fixed purchase feedback so weapon, engine and regeneration purchases animate their own matching station buttons.
+- Increased the Canvas backing resolution cap to 2× device pixel ratio (adaptive quality reduction remains enabled) and enabled high-quality image smoothing.
+- Added the WebP MIME type and static-asset caching support on the server.

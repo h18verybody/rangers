@@ -318,6 +318,8 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
 .station-actions button small { color:#b0c7d5; font:10px 'IBM Plex Mono',monospace; line-height:1.4; }
 .station-hint { color:#c0d3de; font-size:10px; line-height:1.45; }
 .station-actions button[data-action="weapon"] { --tier-color:#53dfff; }
+.station-actions button[data-action="engine"] { --tier-color:#9cdbff; }
+.station-actions button[data-action="repair"] { --tier-color:#81e9bd; }
 .station-actions button[data-action="weapon"]:hover { border-color:var(--tier-color); box-shadow:0 0 15px color-mix(in srgb,var(--tier-color) 25%,transparent); }
 .station-actions button.upgrade-flash { animation:weapon-upgrade-flash .75s ease-out; }
 @keyframes weapon-upgrade-flash { 0% { box-shadow:0 0 0 0 var(--tier-color); border-color:var(--tier-color); background:rgba(67,125,155,.75); } 45% { box-shadow:0 0 24px 6px color-mix(in srgb,var(--tier-color) 50%,transparent); } 100% { box-shadow:0 0 0 0 transparent; border-color:rgba(117,169,200,.18); } }

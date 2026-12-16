@@ -29,7 +29,7 @@ let chatFocused = false;
 let selectedHull = 'fast';
 let canvasW = innerWidth, canvasH = innerHeight;
 let deviceScale = 1;
-let qualityScale = Math.min(window.devicePixelRatio || 1, 1.5);
+let qualityScale = Math.min(window.devicePixelRatio || 1, 2);
 let lastFrameAt = 0;
 let frameMsAverage = 16.7;
 let fpsFrames = 0;
@@ -40,14 +40,21 @@ let lastRadarDraw = 0;
 const shipSpriteCache = new Map();
 const previousEntityCache = new Map();
 const ENGINE_TIER_COLORS = { 1: '#ff9a45', 2: '#ffcf58', 3: '#55dfff', 4: '#ff684d', 5: '#b66cff' };
-const engineNozzleLayout = { fast: [[-70,-27],[-73,-12]], aegis: [[-74,-6.5],[-74,0],[-74,6.5]], repair: [[-68,-3],[-68,3]], myoplasma: [[-72,-14.5],[-72,14.5]], pigamar: [[-76,-3.2],[-76,0],[-76,3.2]] };
+const engineNozzleLayout = {
+  // Coordinates are measured against the new nose-right HD hull artwork.
+  fast: [[-52,-5],[-49,18]],
+  aegis: [[-51,-10],[-49,18],[-34,-22],[-34,28]],
+  repair: [[-52,-18],[-52,13],[-31,-29],[-31,27]],
+  myoplasma: [[-43,-13],[-42,15]],
+  pigamar: [[-43,-13],[-43,18]]
+};
 const asteroidSpriteCache = new Map();
 const asteroidTexture = new Image();
 asteroidTexture.decoding = 'async';
 asteroidTexture.src = 'asteroid-lava.png';
 asteroidTexture.onload = () => asteroidSpriteCache.clear();
 const shipImageCache = Object.create(null);
-const SHIP_ASSETS = { fast: 'ship-fast.png', aegis: 'ship-aegis.svg', repair: 'ship-repair.svg', myoplasma: 'ship-myoplasma.svg', pigamar: 'ship-pigamar.svg' };
+const SHIP_ASSETS = { fast: 'ship-fast.webp', aegis: 'ship-aegis.webp', repair: 'ship-repair.webp', myoplasma: 'ship-myoplasma.webp', pigamar: 'ship-pigamar.webp' };
 for (const [hullId, src] of Object.entries(SHIP_ASSETS)) {
   const image = new Image();
   image.onload = () => { shipSpriteCache.delete(hullId); renderShipSelector(); };
@@ -94,12 +101,14 @@ function readSettingsControls() {
 function resize() {
   canvasW = window.innerWidth;
   canvasH = window.innerHeight;
-  deviceScale = Math.min(window.devicePixelRatio || 1, qualityScale, 1.5);
+  deviceScale = Math.min(window.devicePixelRatio || 1, qualityScale, 2);
   canvas.width = Math.max(1, Math.floor(canvasW * deviceScale));
   canvas.height = Math.max(1, Math.floor(canvasH * deviceScale));
   canvas.style.width = `${canvasW}px`;
   canvas.style.height = `${canvasH}px`;
   ctx.setTransform(deviceScale, 0, 0, deviceScale, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   rebuildVignette();
 }
 
@@ -136,15 +145,25 @@ function sendRealtime(payload) {
   catch { return false; }
 }
 
+function flashUpgrade(action) {
+  const selectors = {
+    weapon: '[data-action="weapon"]',
+    engine: '[data-action="engine"]',
+    repair: '[data-action="repair"]'
+  };
+  const button = selectors[action] ? document.querySelector(selectors[action]) : null;
+  if (!button) return;
+  const me = selfPlayer();
+  const colors = { weapon: weaponTierColor(Math.min(5, (me?.weaponLevel || 1) + 1)), engine: ENGINE_TIER_COLORS[Math.min(5, (me?.engineLevel || 1) + 1)], repair: '#81e9bd' };
+  button.style.setProperty('--tier-color', colors[action] || '#70dfff');
+  button.classList.remove('upgrade-flash');
+  // Restart only the purchased module's animation, never the weapon card by default.
+  void button.offsetWidth;
+  button.classList.add('upgrade-flash');
+}
+
 function applyRealtimeState(fresh) {
   if (!fresh || !Array.isArray(fresh.players)) return;
-  const previousMe = state?.players?.find(p => p.id === session?.player);
-  const freshMe = fresh.players.find(p => p.id === session?.player);
-  if (freshMe && previousMe && freshMe.weaponLevel > previousMe.weaponLevel) {
-    const weaponButton = document.querySelector('[data-action="weapon"]');
-    weaponButton?.classList.remove('upgrade-flash');
-    if (weaponButton) { void weaponButton.offsetWidth; weaponButton.classList.add('upgrade-flash'); }
-  }
   lastState = state;
   previousEntityCache.clear();
   if (state) {
@@ -193,10 +212,8 @@ function connectRealtime() {
       } else if (message.type === 'action_result') {
         lastNotice = message.message || '';
         showToast(message.message || (message.ok ? 'Готово.' : 'Действие не выполнено.'));
-        if (['weapon', 'repair', 'engine'].includes(message.action) && message.ok) {
-          const button = document.querySelector('[data-action="weapon"]');
-          button?.classList.remove('upgrade-flash');
-          if (button) { void button.offsetWidth; button.classList.add('upgrade-flash'); }
+        if (message.ok && ['weapon', 'repair', 'engine'].includes(message.action)) {
+          flashUpgrade(message.action);
         }
       } else if (message.type === 'error') {
         if (!settled) {
@@ -951,6 +968,87 @@ function drawEngineFlame(x, y, length, width, color, time, seed = 0, boost = fal
   ctx.restore();
 }
 
+function drawWorldBoundary(camera, now) {
+  const world = state?.world;
+  if (!world?.width || !world?.height) return;
+  const left = -camera.x + canvasW / 2;
+  const right = world.width - camera.x + canvasW / 2;
+  const top = -camera.y + canvasH / 2;
+  const bottom = world.height - camera.y + canvasH / 2;
+  const time = now * 0.001;
+  const drawEdge = (horizontal, fixed, start, end, side) => {
+    const visibleStart = Math.max(-28, start);
+    const visibleEnd = Math.min((horizontal ? canvasW : canvasH) + 28, end);
+    if (visibleEnd <= visibleStart) return;
+    const span = visibleEnd - visibleStart;
+    const samples = Math.max(12, Math.ceil(span / 18));
+    const waveAt = (v) => Math.sin(v * .018 + time * 2.2) * 3.4 + Math.sin(v * .043 - time * 1.3) * 1.4;
+    const makePath = (offset = 0) => {
+      ctx.beginPath();
+      for (let i = 0; i <= samples; i++) {
+        const v = visibleStart + span * i / samples;
+        const wave = waveAt(v) + offset;
+        const x = horizontal ? v : fixed + wave;
+        const y = horizontal ? fixed + wave : v;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+    };
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // Wide refractive wall, secondary energy contour, then the bright core.
+    makePath();
+    ctx.shadowColor = '#178bff'; ctx.shadowBlur = 30;
+    ctx.strokeStyle = 'rgba(25,112,255,.19)'; ctx.lineWidth = 28; ctx.stroke();
+    ctx.shadowBlur = 17;
+    ctx.strokeStyle = 'rgba(48,164,255,.30)'; ctx.lineWidth = 11; ctx.stroke();
+    ctx.shadowBlur = 9;
+    ctx.strokeStyle = 'rgba(113,214,255,.88)'; ctx.lineWidth = 2.1; ctx.stroke();
+    makePath(side === 'top' || side === 'left' ? 13 : -13);
+    ctx.shadowBlur = 10;
+    ctx.strokeStyle = 'rgba(74,164,255,.28)'; ctx.lineWidth = 1.1; ctx.setLineDash([12, 14]); ctx.stroke(); ctx.setLineDash([]);
+
+    // Repeating field emitters make the perimeter read as an energy barrier.
+    const step = 76;
+    const first = Math.ceil(visibleStart / step) * step;
+    for (let v = first; v <= visibleEnd; v += step) {
+      const wave = waveAt(v);
+      const x = horizontal ? v : fixed + wave;
+      const y = horizontal ? fixed + wave : v;
+      const out = (side === 'top' || side === 'left') ? -1 : 1;
+      ctx.shadowBlur = 8;
+      ctx.strokeStyle = 'rgba(92,197,255,.48)'; ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      if (horizontal) { ctx.moveTo(x, y - out * 8); ctx.lineTo(x, y + out * 8); }
+      else { ctx.moveTo(x - out * 8, y); ctx.lineTo(x + out * 8, y); }
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(196,244,255,.9)'; ctx.beginPath(); ctx.arc(x, y, 1.7 + .7 * Math.sin(time * 4 + v), 0, Math.PI * 2); ctx.fill();
+    }
+    // Traveling plasma packets move along the entire map edge.
+    for (let i = 0; i < 3; i++) {
+      const t = (time * .105 + i / 3) % 1;
+      const v = visibleStart + span * t;
+      const wave = waveAt(v);
+      const x = horizontal ? v : fixed + wave;
+      const y = horizontal ? fixed + wave : v;
+      const pulse = .65 + .35 * Math.sin(time * 6 + i * 2.1);
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, 18);
+      glow.addColorStop(0, `rgba(218,248,255,${.85 * pulse})`);
+      glow.addColorStop(.24, `rgba(74,180,255,${.6 * pulse})`);
+      glow.addColorStop(1, 'rgba(36,125,255,0)');
+      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, 18, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  };
+
+  // Draw only the edges that are currently near the viewport.
+  if (top >= -80 && top <= canvasH + 80) drawEdge(true, top, left, right, 'top');
+  if (bottom >= -80 && bottom <= canvasH + 80) drawEdge(true, bottom, left, right, 'bottom');
+  if (left >= -80 && left <= canvasW + 80) drawEdge(false, left, top, bottom, 'left');
+  if (right >= -80 && right <= canvasW + 80) drawEdge(false, right, top, bottom, 'right');
+}
+
 function drawShip(entity, camera, enemy = false) {
   const p = worldToScreen(entity.x, entity.y, camera);
   if (p.x < -115 || p.y < -115 || p.x > canvasW + 115 || p.y > canvasH + 115) return;
@@ -966,27 +1064,30 @@ function drawShip(entity, camera, enemy = false) {
   const realAsset = !enemy && Boolean(sprite.naturalWidth);
   const scale = realAsset ? Math.min(172 / sw, 124 / sh) : 94 / Math.max(sw, sh);
   const dw = sw * scale, dh = sh * scale;
-  if (!enemy || speed > 8) {
-    const engineLevel = enemy ? 1 : Math.max(1, Math.min(5, Number(entity.engineLevel) || 1));
-    const flameColor = enemy ? '#ff7581' : ENGINE_TIER_COLORS[engineLevel];
-    const layout = enemy ? [[-42,-8],[-42,8]] : (engineNozzleLayout[hullId] || engineNozzleLayout.fast);
-    const normalizedSpeed = Math.min(1, speed / 420);
-    const boostFactor = entity.boosting ? 1.65 : 1;
-    const length = (14 + normalizedSpeed * 44 + engineLevel * 3.5) * boostFactor;
-    const width = (4 + engineLevel * 1.15 + normalizedSpeed * 3.4) * boostFactor;
-    for (let nozzleIndex = 0; nozzleIndex < layout.length; nozzleIndex++) {
-      const plumeEdge = engineLevel >= 5 ? '#c88aff' : '#a95b80';
-      drawEngineFlame(layout[nozzleIndex][0], layout[nozzleIndex][1], length, width, flameColor, nowMs(), nozzleIndex, entity.boosting === true, plumeEdge);
-    }
-  }
+  const engineLevel = enemy ? 1 : Math.max(1, Math.min(5, Number(entity.engineLevel) || 1));
+  const flameColor = enemy ? '#ff7581' : ENGINE_TIER_COLORS[engineLevel];
+  const layout = enemy ? [[-42,-8],[-42,8]] : (engineNozzleLayout[hullId] || engineNozzleLayout.fast);
+  const normalizedSpeed = Math.min(1, speed / 420);
+  const boostFactor = entity.boosting ? 1.65 : 1;
+  const flameLength = (20 + normalizedSpeed * 42 + engineLevel * 4.2) * boostFactor;
+  const flameWidth = (4.4 + engineLevel * 1.2 + normalizedSpeed * 3.1) * boostFactor;
   if (speed > 24) {
     const len = Math.min(34, 10 + speed * .045);
     ctx.globalAlpha = .2;
-    ctx.fillStyle = enemy ? '#ff7581' : (ENGINE_TIER_COLORS[Math.max(1, Math.min(5, entity.engineLevel || 1))]);
+    ctx.fillStyle = enemy ? '#ff7581' : (ENGINE_TIER_COLORS[engineLevel]);
     ctx.beginPath(); ctx.moveTo(-22, -3); ctx.lineTo(-22 - len, 0); ctx.lineTo(-22, 3); ctx.closePath(); ctx.fill();
     ctx.globalAlpha = 1;
   }
   ctx.drawImage(sprite, -dw / 2, -dh / 2, dw, dh);
+  // Render animated engine plasma on top of the supplied hull artwork. This
+  // overrides static exhaust highlights and ensures engine upgrades recolour it.
+  if (!enemy || speed > 8) {
+    for (let nozzleIndex = 0; nozzleIndex < layout.length; nozzleIndex++) {
+      const [nx, ny] = layout[nozzleIndex];
+      const plumeEdge = engineLevel >= 5 ? '#e5c4ff' : '#a95b80';
+      drawEngineFlame(nx, ny, flameLength, flameWidth, flameColor, nowMs(), nozzleIndex, entity.boosting === true, plumeEdge);
+    }
+  }
   ctx.restore();
   if (entity.name) {
     ctx.textAlign = 'center'; ctx.font = '10px Manrope, sans-serif'; ctx.fillStyle = enemy ? '#ff9eaa' : (spec?.color || entity.color || '#9feaff');
@@ -1055,6 +1156,10 @@ function drawRadar(now) {
   rctx.fillStyle = '#071523'; rctx.fillRect(0, 0, w, h);
   rctx.strokeStyle = 'rgba(110,166,196,.14)';
   for (let i = 1; i < 4; i++) { rctx.beginPath(); rctx.moveTo(i * w / 4, 0); rctx.lineTo(i * w / 4, h); rctx.moveTo(0, i * h / 4); rctx.lineTo(w, i * h / 4); rctx.stroke(); }
+  const perimeterPulse = .72 + .22 * Math.sin(now * .0035);
+  rctx.save(); rctx.shadowColor = '#258fff'; rctx.shadowBlur = 7;
+  rctx.strokeStyle = `rgba(94,190,255,${perimeterPulse})`; rctx.lineWidth = 2;
+  rctx.strokeRect(1, 1, w - 2, h - 2); rctx.restore();
   if (state.safeZone) { rctx.strokeStyle = 'rgba(70,197,245,.5)'; rctx.lineWidth = 1; rctx.beginPath(); rctx.arc(state.safeZone.x / state.world.width * w, state.safeZone.y / state.world.height * h, state.safeZone.radius / state.world.width * w, 0, Math.PI * 2); rctx.stroke(); }
   for (const s of state.stations) { const x = s.x / state.world.width * w, y = s.y / state.world.height * h; rctx.fillStyle = s.base ? '#72e2ff' : '#ffca70'; rctx.fillRect(x - (s.base?4:3), y - (s.base?4:3), s.base?8:6, s.base?8:6); }
   for (const e of state.enemies) { const x = e.x / state.world.width * w, y = e.y / state.world.height * h; rctx.fillStyle = '#ff778b'; rctx.beginPath(); rctx.arc(x, y, 2, 0, Math.PI * 2); rctx.fill(); }
@@ -1077,6 +1182,7 @@ function draw(now) {
     if (p.hp <= 0) continue;
     drawShip(predict(p), camera, false);
   }
+  drawWorldBoundary(camera, now);
   // Reticle.
   ctx.strokeStyle = 'rgba(177,239,255,.82)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.arc(mouse.x, mouse.y, 9, 0, Math.PI * 2); ctx.moveTo(mouse.x - 15, mouse.y); ctx.lineTo(mouse.x - 5, mouse.y); ctx.moveTo(mouse.x + 5, mouse.y); ctx.lineTo(mouse.x + 15, mouse.y); ctx.moveTo(mouse.x, mouse.y - 15); ctx.lineTo(mouse.x, mouse.y - 5); ctx.moveTo(mouse.x, mouse.y + 5); ctx.lineTo(mouse.x, mouse.y + 15); ctx.stroke();
@@ -1099,8 +1205,8 @@ function updatePerformance(now) {
     if (slowWindowFrames > 48 && qualityScale > .88) {
       qualityScale = Math.max(.88, qualityScale - .12);
       slowWindowFrames = 0; resize();
-    } else if (goodWindowFrames > 280 && qualityScale < Math.min(window.devicePixelRatio || 1, 1.5)) {
-      qualityScale = Math.min(Math.min(window.devicePixelRatio || 1, 1.5), qualityScale + .06);
+    } else if (goodWindowFrames > 280 && qualityScale < Math.min(window.devicePixelRatio || 1, 2)) {
+      qualityScale = Math.min(Math.min(window.devicePixelRatio || 1, 2), qualityScale + .06);
       goodWindowFrames = 0; resize();
     }
   }
