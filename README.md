@@ -2,7 +2,7 @@
 
 Самостоятельная браузерная космическая игра в духе космических RPG. Это фан-проект, вдохновлённый «Космическими рейнджерами 2», а не копия оригинальных игровых файлов или текстур.
 
-## Версия 0.5.6
+## Версия 0.5.7
 
 ### Исправление управления клавиатурой (0.5.1)
 
@@ -350,3 +350,27 @@ sudo systemctl restart predel
 - Fixed purchase feedback so weapon, engine and regeneration purchases animate their own matching station buttons.
 - Increased the Canvas backing resolution cap to 2× device pixel ratio (adaptive quality reduction remains enabled) and enabled high-quality image smoothing.
 - Added the WebP MIME type and static-asset caching support on the server.
+
+
+## Version 0.5.7 — top-down hulls and rendering performance
+
+- Replaced all five player hull images with the latest supplied top-down WebP files.
+- Normalized the artwork to nose-up / engines-down; the gameplay renderer applies a +90° local sprite offset because server headings are measured from +X. This keeps the visible nose aligned with movement direction.
+- Generated trimmed transparent WebP assets to remove large empty margins.
+- Kept HD source images for the hangar, while gameplay draws pre-scaled 512px cached canvases.
+- Replaced per-frame engine gradients and Bézier geometry with pre-rendered tier-colored plasma bitmaps; animation now uses cheap scale/pulse transforms.
+- Reduced ship-selector preview backing canvases from 600×280 to 360×168.
+- Capped default high-DPI canvas scale at 1.5x with adaptive quality downscaling to 0.82x under load.
+
+The five hulls retain their established order: fast, aegis/tank, repair, myoplasma/combat, pigamar/rocket.
+
+
+## Performance notes — 0.5.7
+
+The five previous hull files totalled 2,025,466 bytes; the replacement WebP files total 1,030,744 bytes (49.1% fewer bytes). Their summed decoded pixel count is also 47.9% lower.
+
+Gameplay no longer draws the full HD source on every frame: each hull is decoded once and copied into a 512px-maximum canvas texture. The hangar retains the HD source for large previews. Ship-card preview backing stores were reduced from 600×280 to 360×168 (64% fewer backing pixels).
+
+Engine plume gradients and filament paths are generated once per colour tier and reused as bitmaps. Each animation frame now only performs transforms and `drawImage` calls for the cached plume. High-DPI rendering is capped at 1.5× and dynamically reduces to 0.82× if frame time remains poor.
+
+Actual FPS depends on the player's GPU, browser, display resolution and number of visible entities; this build has not been benchmarked on the user's VPS or gaming PC.

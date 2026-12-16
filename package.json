@@ -1,6 +1,6 @@
 {
   "name": "predel-space-rangers",
-  "version": "0.5.6",
+  "version": "0.5.7",
   "private": true,
   "description": "Predel: authoritative multiplayer space sandbox with WebSocket realtime transport",
   "engines": {
@@ -8,8 +8,8 @@
   },
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check game.js && node --check ships.js && node --check game-rules.js && node --check test/ship-upgrades.js && node --check test/websocket-smoke.js",
-    "test": "node test/ship-upgrades.js && node test/websocket-smoke.js"
+    "check": "node --check server.js && node --check game.js && node --check ships.js && node --check game-rules.js && node --check test/ship-upgrades.js && node --check test/websocket-smoke.js && node --check test/ship-assets.js",
+    "test": "node test/ship-upgrades.js && node test/ship-assets.js && node test/websocket-smoke.js"
   },
   "dependencies": {
     "ws": "8.23.2"

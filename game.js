@@ -29,7 +29,9 @@ let chatFocused = false;
 let selectedHull = 'fast';
 let canvasW = innerWidth, canvasH = innerHeight;
 let deviceScale = 1;
-let qualityScale = Math.min(window.devicePixelRatio || 1, 2);
+// Cap the internal canvas scale at 1.5x. The previous 2x default quadrupled
+// pixel work on high-DPI displays without materially improving ship-sized sprites.
+let qualityScale = Math.min(window.devicePixelRatio || 1, 1.5);
 let lastFrameAt = 0;
 let frameMsAverage = 16.7;
 let fpsFrames = 0;
@@ -38,15 +40,18 @@ let slowWindowFrames = 0;
 let goodWindowFrames = 0;
 let lastRadarDraw = 0;
 const shipSpriteCache = new Map();
+const shipGameplayCache = new Map();
+const enginePlumeCache = new Map();
 const previousEntityCache = new Map();
 const ENGINE_TIER_COLORS = { 1: '#ff9a45', 2: '#ffcf58', 3: '#55dfff', 4: '#ff684d', 5: '#b66cff' };
 const engineNozzleLayout = {
-  // Coordinates are measured against the new nose-right HD hull artwork.
-  fast: [[-52,-5],[-49,18]],
-  aegis: [[-51,-10],[-49,18],[-34,-22],[-34,28]],
-  repair: [[-52,-18],[-52,13],[-31,-29],[-31,27]],
-  myoplasma: [[-43,-13],[-42,15]],
-  pigamar: [[-43,-13],[-43,18]]
+  // Normalized nozzle positions for nose-up top-down artwork. Plumes extend
+  // toward +Y (behind the ship); rotation in drawShip aligns the nose to heading.
+  fast: [[0,.40]],
+  aegis: [[-.14,.24],[0,.46],[.14,.24]],
+  repair: [[-.36,.16],[-.17,.38],[0,.45],[.17,.38],[.36,.16]],
+  myoplasma: [[-.18,.40],[.18,.40]],
+  pigamar: [[-.15,.42],[.15,.42]]
 };
 const asteroidSpriteCache = new Map();
 const asteroidTexture = new Image();
@@ -54,10 +59,17 @@ asteroidTexture.decoding = 'async';
 asteroidTexture.src = 'asteroid-lava.png';
 asteroidTexture.onload = () => asteroidSpriteCache.clear();
 const shipImageCache = Object.create(null);
-const SHIP_ASSETS = { fast: 'ship-fast.webp', aegis: 'ship-aegis.webp', repair: 'ship-repair.webp', myoplasma: 'ship-myoplasma.webp', pigamar: 'ship-pigamar.webp' };
+const SHIP_ASSETS = { fast: 'ship-fast-057.webp', aegis: 'ship-aegis-057.webp', repair: 'ship-repair-057.webp', myoplasma: 'ship-myoplasma-057.webp', pigamar: 'ship-pigamar-057.webp' };
 for (const [hullId, src] of Object.entries(SHIP_ASSETS)) {
   const image = new Image();
-  image.onload = () => { shipSpriteCache.delete(hullId); renderShipSelector(); };
+  image.onload = () => {
+    shipSpriteCache.delete(hullId);
+    buildShipGameplayTexture(hullId, image);
+    // Avoid rebuilding all five selector canvases once per image during startup.
+    if (Object.values(shipImageCache).every((loaded) => loaded.complete && loaded.naturalWidth > 0)) {
+      renderShipSelector();
+    }
+  };
   image.src = src;
   shipImageCache[hullId] = image;
 }
@@ -65,6 +77,22 @@ let vignetteLayer = null;
 const spaceBackground = new Image();
 spaceBackground.decoding = 'async';
 spaceBackground.src = 'space-nebula.jpg';
+
+function buildShipGameplayTexture(hullId, image) {
+  if (!image || !image.naturalWidth || !image.naturalHeight) return;
+  // Menu keeps the HD source; gameplay uses a pre-scaled texture sized for
+  // the actual on-screen ship (avoids repeatedly sampling 1K+ source images).
+  const maxSide = 512;
+  const scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const g = canvas.getContext('2d', { alpha: true });
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(image, 0, 0, canvas.width, canvas.height);
+  shipGameplayCache.set(hullId, canvas);
+}
 
 const stationNames = { helios: 'ГЕЛИОС', nadir: 'НАДИР', vesta: 'ВЕСТА' };
 
@@ -101,7 +129,7 @@ function readSettingsControls() {
 function resize() {
   canvasW = window.innerWidth;
   canvasH = window.innerHeight;
-  deviceScale = Math.min(window.devicePixelRatio || 1, qualityScale, 2);
+  deviceScale = Math.min(window.devicePixelRatio || 1, qualityScale, 1.5);
   canvas.width = Math.max(1, Math.floor(canvasW * deviceScale));
   canvas.height = Math.max(1, Math.floor(canvasH * deviceScale));
   canvas.style.width = `${canvasW}px`;
@@ -246,7 +274,7 @@ function renderShipSelector() {
   const container = $('ship-cards');
   container.innerHTML = Object.values(SHIPS).map((ship) => `
     <button class="ship-card${ship.id === selectedHull ? ' selected' : ''}" type="button" data-hull="${ship.id}" style="--ship-accent:${ship.color}" aria-pressed="${ship.id === selectedHull}">
-      <canvas width="600" height="280" data-ship-preview="${ship.id}" aria-hidden="true"></canvas>
+      <canvas width="360" height="168" data-ship-preview="${ship.id}" aria-hidden="true"></canvas>
       <strong>${escapeHtml(ship.name)}</strong>
       <small>${escapeHtml(ship.bonus)}</small>
       <em>${escapeHtml(ship.className.toUpperCase())}</em>
@@ -257,7 +285,7 @@ function renderShipSelector() {
     const pctx = preview.getContext('2d');
     pctx.clearRect(0, 0, preview.width, preview.height);
     const sw = sprite.naturalWidth || sprite.width, sh = sprite.naturalHeight || sprite.height;
-    const scale = Math.min(520 / sw, 248 / sh);
+    const scale = Math.min(312 / sw, 144 / sh);
     pctx.drawImage(sprite, (preview.width - sw * scale) / 2, (preview.height - sh * scale) / 2, sw * scale, sh * scale);
   }
   container.querySelectorAll('[data-hull]').forEach((button) => {
@@ -911,60 +939,75 @@ function getShipSprite(hullId, enemy = false, enemyType = 'scout') {
   return shipSpriteCache.get(key);
 }
 
+function getGameplayShipSprite(hullId) {
+  const cached = shipGameplayCache.get(hullId);
+  if (cached) return cached;
+  const source = shipImageCache[hullId];
+  if (source?.complete && source.naturalWidth > 0) {
+    buildShipGameplayTexture(hullId, source);
+    return shipGameplayCache.get(hullId) || source;
+  }
+  return getShipSprite(hullId, false);
+}
+
 function nowMs() { return performance.now(); }
 
-function drawEngineFlame(x, y, length, width, color, time, seed = 0, boost = false, edgeColor = '#a86bb2') {
-  const phase = time * (boost ? 0.018 : 0.012) + seed * 1.7;
-  const pulse = 0.86 + Math.sin(phase * 2.4) * 0.1 + Math.sin(phase * 4.7) * 0.04;
-  const len = length * pulse;
-  const spread = width * (0.92 + Math.sin(phase * 1.8) * 0.1);
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.globalCompositeOperation = 'lighter';
-  // Broad, turbulent outer plume, narrowed at the nozzle like the reference jet.
-  const outer = ctx.createLinearGradient(0, 0, -len, 0);
-  outer.addColorStop(0, '#fff3d3');
-  outer.addColorStop(.12, color);
-  outer.addColorStop(.42, color + 'c8');
-  outer.addColorStop(.72, edgeColor + '88');
+function getEnginePlumeSprite(color, edgeColor) {
+  const key = `${color}|${edgeColor}`;
+  if (enginePlumeCache.has(key)) return enginePlumeCache.get(key);
+  const plume = document.createElement('canvas');
+  plume.width = 96;
+  plume.height = 240;
+  const g = plume.getContext('2d');
+  const outer = g.createLinearGradient(0, 0, 0, 240);
+  outer.addColorStop(0, '#fff8e6');
+  outer.addColorStop(.10, color);
+  outer.addColorStop(.42, color + 'e8');
+  outer.addColorStop(.76, edgeColor + '80');
   outer.addColorStop(1, color + '00');
-  ctx.fillStyle = outer;
-  ctx.beginPath();
-  ctx.moveTo(0, -spread * .28);
-  ctx.bezierCurveTo(-len * .2, -spread * .68, -len * .48, -spread * (1.0 + Math.sin(phase) * .12), -len, -spread * .06);
-  ctx.bezierCurveTo(-len * .76, spread * .42, -len * .3, spread * .72, 0, spread * .28);
-  ctx.closePath(); ctx.fill();
-  // Hot inner core.
-  const core = ctx.createLinearGradient(0, 0, -len * .72, 0);
-  core.addColorStop(0, '#ffffff'); core.addColorStop(.18, '#fff4d8'); core.addColorStop(.52, color); core.addColorStop(1, color + '00');
-  ctx.fillStyle = core;
-  ctx.beginPath();
-  ctx.moveTo(0, -spread * .12);
-  ctx.bezierCurveTo(-len * .22, -spread * .3, -len * .5, -spread * .3, -len * .74, 0);
-  ctx.bezierCurveTo(-len * .5, spread * .27, -len * .2, spread * .24, 0, spread * .12);
-  ctx.closePath(); ctx.fill();
-  // Flowing filaments give the exhaust the turbulent plasma look of the reference.
-  for (let strand = 0; strand < 4; strand++) {
-    const offset = (strand - 1.5) * spread * .2;
-    const sway = Math.sin(phase + strand * 1.31) * spread * .28;
-    ctx.strokeStyle = strand === 1 ? '#fff7df' : (strand % 2 ? edgeColor : color);
-    ctx.globalAlpha = .34 + (strand % 2) * .14;
-    ctx.lineWidth = Math.max(.8, spread * (strand === 1 ? .13 : .085));
-    ctx.beginPath();
-    ctx.moveTo(-1, offset * .25);
-    ctx.bezierCurveTo(-len * .22, offset + sway, -len * .56, -offset + sway * .5, -len * (.76 + strand * .035), offset * .55 - sway * .35);
-    ctx.stroke();
+  g.fillStyle = outer;
+  g.beginPath();
+  g.moveTo(39, 0);
+  g.bezierCurveTo(25, 38, 9, 70, 18, 123);
+  g.bezierCurveTo(24, 174, 40, 211, 48, 240);
+  g.bezierCurveTo(58, 205, 75, 169, 79, 123);
+  g.bezierCurveTo(87, 67, 69, 34, 57, 0);
+  g.closePath(); g.fill();
+  const core = g.createLinearGradient(0, 0, 0, 190);
+  core.addColorStop(0, '#ffffff'); core.addColorStop(.16, '#fff4d8');
+  core.addColorStop(.47, color); core.addColorStop(1, color + '00');
+  g.fillStyle = core;
+  g.beginPath();
+  g.moveTo(43, 0); g.bezierCurveTo(35, 44, 32, 90, 48, 190);
+  g.bezierCurveTo(62, 92, 60, 42, 53, 0); g.closePath(); g.fill();
+  // Small frozen-in texture strands; movement is supplied by scaling/pulsing
+  // the cached bitmap rather than rebuilding gradients and paths every frame.
+  for (let i = 0; i < 3; i++) {
+    g.strokeStyle = i === 1 ? '#fff7df' : edgeColor;
+    g.globalAlpha = .45 - i * .08;
+    g.lineWidth = i === 1 ? 2 : 1.2;
+    g.beginPath();
+    g.moveTo(47 + (i - 1) * 5, 6);
+    g.bezierCurveTo(36 + i * 4, 58, 62 - i * 5, 112, 47 + (i - 1) * 8, 205);
+    g.stroke();
   }
-  if (boost) {
-    ctx.globalAlpha = .72;
-    ctx.fillStyle = color;
-    for (let i = 0; i < 3; i++) {
-      const t = (time * .0014 + i * .31 + seed * .17) % 1;
-      const px = -len * (.35 + t * .62);
-      const py = Math.sin(time * .012 + i * 2.1 + seed) * spread * .55;
-      ctx.beginPath(); ctx.arc(px, py, Math.max(1, spread * .11 * (1 - t)), 0, Math.PI * 2); ctx.fill();
-    }
-  }
+  enginePlumeCache.set(key, plume);
+  return plume;
+}
+
+function drawEnginePlume(x, y, length, width, color, edgeColor, time, seed = 0, boost = false, intensity = 1, direction = 0) {
+  const sprite = getEnginePlumeSprite(color, edgeColor);
+  const phase = time * (boost ? .018 : .011) + seed * 1.7;
+  const pulse = .9 + Math.sin(phase * 2.1) * .075 + Math.sin(phase * 4.2) * .025;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = intensity * (.82 + .18 * pulse);
+  const sway = Math.sin(phase * 1.3) * width * .06;
+  ctx.translate(x + sway, y);
+  ctx.rotate(direction + Math.sin(phase * .7) * (boost ? .025 : .012));
+  const plumeWidth = width * pulse * (boost ? 1.22 : 1);
+  const plumeLength = length * pulse * (boost ? 1.38 : 1);
+  ctx.drawImage(sprite, -plumeWidth / 2, 0, plumeWidth, plumeLength);
   ctx.restore();
 }
 
@@ -1051,46 +1094,56 @@ function drawWorldBoundary(camera, now) {
 
 function drawShip(entity, camera, enemy = false) {
   const p = worldToScreen(entity.x, entity.y, camera);
-  if (p.x < -115 || p.y < -115 || p.x > canvasW + 115 || p.y > canvasH + 115) return;
+  if (p.x < -125 || p.y < -125 || p.x > canvasW + 125 || p.y > canvasH + 125) return;
   const hullId = enemy ? 'fast' : (entity.hullId || 'fast');
   const enemyType = enemy ? entity.type : 'scout';
   const spec = enemy ? null : (SHIPS[hullId] || SHIPS.fast);
-  const sprite = getShipSprite(hullId, enemy, enemyType);
+  const sprite = enemy ? getShipSprite(hullId, true, enemyType) : getGameplayShipSprite(hullId);
+  const realAsset = !enemy && shipGameplayCache.has(hullId);
   const speed = Math.hypot(entity.vx || 0, entity.vy || 0);
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.rotate(entity.angle || 0);
-  const sw = sprite.naturalWidth || sprite.width, sh = sprite.naturalHeight || sprite.height;
-  const realAsset = !enemy && Boolean(sprite.naturalWidth);
-  const scale = realAsset ? Math.min(172 / sw, 124 / sh) : 94 / Math.max(sw, sh);
+  const sw = sprite.width || sprite.naturalWidth || 128;
+  const sh = sprite.height || sprite.naturalHeight || 128;
+  const scale = realAsset ? Math.min(150 / sw, 150 / sh) : 94 / Math.max(sw, sh);
   const dw = sw * scale, dh = sh * scale;
   const engineLevel = enemy ? 1 : Math.max(1, Math.min(5, Number(entity.engineLevel) || 1));
   const flameColor = enemy ? '#ff7581' : ENGINE_TIER_COLORS[engineLevel];
-  const layout = enemy ? [[-42,-8],[-42,8]] : (engineNozzleLayout[hullId] || engineNozzleLayout.fast);
+  const flameEdge = engineLevel >= 5 ? '#e5c4ff' : '#a95b80';
+  const layout = enemy ? [[-.28,-.08],[-.28,.08]] : (engineNozzleLayout[hullId] || engineNozzleLayout.fast);
   const normalizedSpeed = Math.min(1, speed / 420);
   const boostFactor = entity.boosting ? 1.65 : 1;
-  const flameLength = (20 + normalizedSpeed * 42 + engineLevel * 4.2) * boostFactor;
-  const flameWidth = (4.4 + engineLevel * 1.2 + normalizedSpeed * 3.1) * boostFactor;
-  if (speed > 24) {
-    const len = Math.min(34, 10 + speed * .045);
-    ctx.globalAlpha = .2;
-    ctx.fillStyle = enemy ? '#ff7581' : (ENGINE_TIER_COLORS[engineLevel]);
-    ctx.beginPath(); ctx.moveTo(-22, -3); ctx.lineTo(-22 - len, 0); ctx.lineTo(-22, 3); ctx.closePath(); ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-  ctx.drawImage(sprite, -dw / 2, -dh / 2, dw, dh);
-  // Render animated engine plasma on top of the supplied hull artwork. This
-  // overrides static exhaust highlights and ensures engine upgrades recolour it.
-  if (!enemy || speed > 8) {
+  const flameLength = (18 + normalizedSpeed * 34 + engineLevel * 2.8) * boostFactor;
+  const flameWidth = (10 + engineLevel * 1.1 + normalizedSpeed * 5.2) * boostFactor;
+  const time = nowMs();
+
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  // Uploaded assets are nose-up. The server heading is measured from +X,
+  // so +90 degrees aligns the top-facing art with movement/turn direction.
+  // Procedural enemy sprites already point +X and need no offset.
+  ctx.rotate((entity.angle || 0) + (realAsset ? Math.PI / 2 : 0));
+
+  // Draw cached plasma behind the hull. Only bitmap scaling is performed per
+  // frame; gradients, Bézier paths and filaments are generated once per tier.
+  const engineOn = enemy ? speed > 8 : true;
+  if (engineOn) {
+    const idleIntensity = speed < 10 ? .28 : .78;
     for (let nozzleIndex = 0; nozzleIndex < layout.length; nozzleIndex++) {
-      const [nx, ny] = layout[nozzleIndex];
-      const plumeEdge = engineLevel >= 5 ? '#e5c4ff' : '#a95b80';
-      drawEngineFlame(nx, ny, flameLength, flameWidth, flameColor, nowMs(), nozzleIndex, entity.boosting === true, plumeEdge);
+      const [xNorm, yNorm] = layout[nozzleIndex];
+      const nx = xNorm * dw;
+      const ny = yNorm * dh;
+      const nozzleWidth = layout.length === 1 ? flameWidth * 1.75 : (layout.length >= 5 ? flameWidth * .78 : flameWidth);
+      drawEnginePlume(nx, ny, flameLength, nozzleWidth, flameColor, flameEdge, time, nozzleIndex,
+        entity.boosting === true, entity.boosting ? 1 : idleIntensity + normalizedSpeed * .2, enemy ? Math.PI / 2 : 0);
     }
   }
+
+  ctx.drawImage(sprite, -dw / 2, -dh / 2, dw, dh);
   ctx.restore();
+
   if (entity.name) {
-    ctx.textAlign = 'center'; ctx.font = '10px Manrope, sans-serif'; ctx.fillStyle = enemy ? '#ff9eaa' : (spec?.color || entity.color || '#9feaff');
+    ctx.textAlign = 'center';
+    ctx.font = '10px Manrope, sans-serif';
+    ctx.fillStyle = enemy ? '#ff9eaa' : (spec?.color || entity.color || '#9feaff');
     ctx.fillText(entity.name, p.x, p.y - (enemy ? 36 : 78));
   }
   if (enemy) {
@@ -1202,11 +1255,11 @@ function updatePerformance(now) {
   if (now - fpsWindowAt >= 1000) {
     $('fps-display').textContent = `${Math.round(fpsFrames * 1000 / (now - fpsWindowAt))} FPS`;
     fpsFrames = 0; fpsWindowAt = now;
-    if (slowWindowFrames > 48 && qualityScale > .88) {
-      qualityScale = Math.max(.88, qualityScale - .12);
+    if (slowWindowFrames > 36 && qualityScale > .82) {
+      qualityScale = Math.max(.82, qualityScale - .10);
       slowWindowFrames = 0; resize();
-    } else if (goodWindowFrames > 280 && qualityScale < Math.min(window.devicePixelRatio || 1, 2)) {
-      qualityScale = Math.min(Math.min(window.devicePixelRatio || 1, 2), qualityScale + .06);
+    } else if (goodWindowFrames > 280 && qualityScale < Math.min(window.devicePixelRatio || 1, 1.5)) {
+      qualityScale = Math.min(Math.min(window.devicePixelRatio || 1, 1.5), qualityScale + .05);
       goodWindowFrames = 0; resize();
     }
   }
