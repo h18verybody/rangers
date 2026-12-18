@@ -580,7 +580,8 @@ function renderHud() {
   $('hull-bonus').textContent = `БОНУС: ${ship.bonus.toUpperCase()}`;
   $('player-count').textContent = session.mode === 'solo' ? 'ОДИНОЧНЫЙ РЕЖИМ' : `${state.playerCount} / 8 ПИЛОТОВ`;
   $('crew-total').textContent = String(state.playerCount).padStart(2, '0');
-  $('wave-tag').textContent = `ВОЛНА ${state.wave}`;
+  // The old wave-tag HUD badge was removed in the menu/HUD redesign.
+  // Do not dereference it here: the live wave remains available in server state.
   const dockedStation = me.hp > 0 ? state.stations.find(s => Math.hypot(s.x - me.x, s.y - me.y) <= (s.base ? 270 : 170)) : null;
   const safe = Boolean(state.safeZone && Math.hypot(state.safeZone.x - me.x, state.safeZone.y - me.y) <= state.safeZone.radius);
   $('station-panel').classList.toggle('hidden', !dockedStation);

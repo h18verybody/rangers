@@ -397,3 +397,10 @@ Actual FPS depends on the player's GPU, browser, display resolution and number o
 
 
 Проверка 0.5.9: `npm run check`, `node test/ship-upgrades.js`, `node test/ship-assets.js` и `node test/render-performance.js` проходят. Для полного `npm test` сначала установи зависимость `ws` командой `npm install`; WebSocket smoke-тест требует установленный пакет из `package.json`. FPS на целевом компьютере без реального прогона не гарантируется.
+
+
+## Version 0.5.11 — HUD null-reference fix
+
+Fixed the blank-game crash after room entry. The 0.5.10 HUD redesign removed the `wave-tag` element, but `renderHud()` still wrote to it on every realtime update. The stale write is removed; the wave remains part of authoritative server state but is no longer written to a removed DOM node.
+
+Added `test/dom-contract.js`, which checks duplicate HTML ids, verifies every required literal `$("id")` reference in `game.js` exists in `index.html`, and explicitly guards the removed `wave-tag` regression. Run `npm test` or `npm run check`.
