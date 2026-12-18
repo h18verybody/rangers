@@ -347,11 +347,25 @@ function renderKeybinds() {
     $('controls-saved').textContent = 'Ожидаю нажатие клавиши или кнопки мыши…';
   }));
 }
+function renderControlSummaries() {
+  const key = (id) => keyName(keybinds[id] || DEFAULT_KEYBINDS[id]);
+  const movement = `<kbd>${key('accelerate')}</kbd> ускорение · <kbd>${key('brake')}</kbd> тормоз · <kbd>${key('left')}</kbd>/<kbd>${key('right')}</kbd> поворот`;
+  const combat = `<kbd>${key('fire')}</kbd> огонь`;
+  const actions = `<kbd>${key('sell')}</kbd> продажа руды · <kbd>${key('repair')}</kbd> ремонт · <kbd>${key('weapon')}</kbd> оружие · <kbd>${key('engine')}</kbd> двигатель`;
+  const menuSummary = $('menu-control-summary');
+  if (menuSummary) menuSummary.innerHTML = `${movement}. ${combat}. У станции: ${actions}.`;
+  const gameSummary = $('game-control-summary');
+  if (gameSummary) gameSummary.innerHTML = `${movement} <span>·</span> ${combat}`;
+  const stationSummary = $('station-controls-hint');
+  if (stationSummary) stationSummary.innerHTML = `У станции: ${actions}. В сейф-зоне оружие отключено, а пираты не могут нанести урон.`;
+}
 function saveKeybinds() {
   try { localStorage.setItem('predel-keybinds', JSON.stringify(keybinds)); } catch {}
   renderKeybinds();
+  renderControlSummaries();
   $('controls-saved').textContent = 'Раскладка управления сохранена.';
 }
+renderControlSummaries();
 $('open-controls').addEventListener('click', () => { listeningBinding = null; $('controls-saved').textContent = ''; renderKeybinds(); $('controls-modal').classList.remove('hidden'); });
 function closeControls() { listeningBinding = null; $('controls-modal').classList.add('hidden'); }
 $('close-controls').addEventListener('click', closeControls);

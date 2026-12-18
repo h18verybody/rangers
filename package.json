@@ -1,6 +1,6 @@
 {
   "name": "predel-space-rangers",
-  "version": "0.5.9",
+  "version": "0.5.10",
   "private": true,
   "description": "Predel: authoritative multiplayer space sandbox with WebSocket realtime transport",
   "engines": {

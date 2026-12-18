@@ -21,7 +21,7 @@
           </div>
         </div>
         <div class="menu-header-status"><span class="live-dot"></span> СВОБОДНЫЙ КОСМОС <i>·</i> SOLO / CO-OP ДО 8 ПИЛОТОВ</div>
-        <div class="menu-version-pill">0.5.9 <span>WEBSOCKET BUILD</span></div>
+        <div class="menu-version-pill">0.5.10 <span>WEBSOCKET BUILD</span></div>
       </header>
 
       <nav class="menu-nav" aria-label="Главное меню">
@@ -29,7 +29,10 @@
         <button id="open-settings" class="menu-nav-button" type="button"><i>⚙</i><span>Настройки комнаты</span><b>›</b></button>
         <button id="open-controls" class="menu-nav-button" type="button"><i>⌨</i><span>Настройка управления</span><b>›</b></button>
         <div class="menu-nav-divider"></div>
-
+        <div class="menu-nav-note">
+          <span>УПРАВЛЕНИЕ</span>
+          <p id="menu-control-summary">W ускорение · S тормоз · A/D поворот. Мышь — направление огня.</p>
+        </div>
       </nav>
 
       <section class="menu-stage" aria-label="Космическая база и выбранный корабль">
@@ -67,7 +70,7 @@
         <div class="menu-ship-heading"><div class="menu-section-title"><span>АНГАР · ДОК 07</span><b>ВЫБЕРИ КОРАБЛЬ ДЛЯ ВЫЛЕТА</b></div><p>Пять корпусов · пять стилей боя</p></div>
         <div id="ship-cards" class="ship-cards" aria-label="Выбор корпуса"></div>
       </section>
-      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.9</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.10</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
     </div>
     <div id="settings-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="settings-backdrop" data-close-settings></div>
@@ -113,12 +116,6 @@
         <div class="meter"><div id="boost-fill" class="meter-fill boost-fill"></div></div>
         <div id="safe-zone-status" class="safe-zone-status">СЕЙФ-ЗОНА БАЗЫ</div><div class="resources"><div><span>РУДА</span><b id="ore-value">0</b></div><div><span>КРЕДИТЫ</span><b id="credits-value">120</b></div><div><span>ПОБЕДЫ</span><b id="kills-value">0</b></div></div>
       </div>
-      <div class="hud-card objective-card">
-        <div class="card-label">ЗАДАЧИ СЕКТОРА <span class="wave-tag" id="wave-tag">ВОЛНА 1</span></div>
-        <p><b>01 / ПАТРУЛЬ</b> Уничтожай пиратов и собирай награды за головы.</p>
-        <p><b>02 / ДОБЫЧА</b> Расстреливай астероиды, чтобы добыть руду.</p>
-        <p><b>03 / ТОРГОВЛЯ</b> Вернись к станции и продай груз.</p>
-      </div>
     </section>
 
     <section class="hud-right">
@@ -129,16 +126,16 @@
     <section id="station-panel" class="station-panel hidden">
       <div class="station-head"><div><span class="card-label">СТАНЦИЯ ОБСЛУЖИВАНИЯ</span><h2 id="station-title">ГЕЛИОС</h2></div><span class="dock-indicator">● СТЫКОВКА ДОСТУПНА</span></div>
       <div class="station-actions">
-        <button data-action="sell"><span class="action-key">1</span><b>Продать руду</b><small>12 кр. за единицу</small></button>
-        <button data-action="repair"><span class="action-key">2</span><b>Регенерация корпуса</b><small id="repair-rate-value">СЕЙЧАС: 0 HP/с</small><small id="repair-cost">100 кр. · ур. 1/50 · +0,5 HP/с</small></button>
-        <button data-action="weapon"><span class="action-key">3</span><b>Улучшить орудия</b><small id="weapon-cost">180 кр. · ур. 2</small></button>
-        <button data-action="engine"><span class="action-key">4</span><b>Улучшить двигатель</b><small id="engine-cost">150 кр. · ур. 2</small></button>
+        <button data-action="sell"><span class="action-key">1</span><img src="upgrade-sell.webp" alt="" /><span class="upgrade-copy"><b>Продать руду</b><small>12 кр. за единицу</small></span></button>
+        <button data-action="repair"><span class="action-key">2</span><img src="upgrade-repair.webp" alt="" /><span class="upgrade-copy"><b>Регенерация корпуса</b><small id="repair-rate-value">СЕЙЧАС: 0 HP/с</small><small id="repair-cost">100 кр. · ур. 1/50 · +0,5 HP/с</small></span></button>
+        <button data-action="weapon"><span class="action-key">3</span><img src="upgrade-weapon.webp" alt="" /><span class="upgrade-copy"><b>Улучшить орудия</b><small id="weapon-cost">180 кр. · ур. 2</small></span></button>
+        <button data-action="engine"><span class="action-key">4</span><img src="upgrade-engine.webp" alt="" /><span class="upgrade-copy"><b>Улучшить двигатель</b><small id="engine-cost">150 кр. · ур. 2</small></span></button>
       </div>
       <div class="weapon-tier-legend"><span>ЦВЕТ ВЫСТРЕЛОВ:</span><b style="--tier:#53dfff">1 · ГОЛУБОЙ</b><b style="--tier:#67f29a">2 · ЗЕЛЁНЫЙ</b><b style="--tier:#c18aff">3 · ФИОЛЕТОВЫЙ</b><b style="--tier:#ffb653">4 · ОРАНЖЕВЫЙ</b><b style="--tier:#ff3b4f">5 · КРАСНЫЙ</b></div>
-      <p class="station-hint">Нажимай 1–4 для покупки или действия без подтверждения. Внутри сейф-зоны оружие отключено, а пираты не могут нанести урон.</p>
+      <p id="station-controls-hint" class="station-hint">Используй назначенные клавиши для покупки или действия без подтверждения. Внутри сейф-зоны оружие отключено, а пираты не могут нанести урон.</p>
     </section>
 
-    <div class="bottom-left"><div class="control-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> движение / поворот <span>·</span> удерживай <kbd>W</kbd> для форсажа <span>·</span><kbd>МЫШЬ</kbd> направление огня</div></div>
+    <div class="bottom-left"><div id="game-control-summary" class="control-hint"></div></div>
     <div class="bottom-right">
       <div id="toast" class="toast" aria-live="polite"></div>
       <div class="chat-box">

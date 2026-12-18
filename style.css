@@ -423,3 +423,132 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
 .menu-nav-note p { font-size:16.5px; line-height:1.4; }
 .menu-nav-note span { font-size:13.5px; }
 @media (max-width:900px) { .menu-nav-note p { font-size:clamp(10px,1.8vw,15px); } }
+
+
+/* 0.5.10 — in-game HUD and station redesign */
+.top-bar {
+  width:80%;
+  left:10%;
+  right:auto;
+  justify-content:center;
+  gap:clamp(10px,2.1vw,30px);
+  padding-inline:16px;
+}
+.top-bar .game-brand,
+.top-bar .sector-pill,
+.top-bar .top-actions {
+  position:static;
+  left:auto;
+  top:auto;
+  transform:none;
+  flex:0 0 auto;
+}
+.top-bar .sector-pill { height:31px; }
+.top-bar .top-actions { gap:clamp(7px,1.2vw,16px); }
+.station-panel {
+  width:min(820px,calc(100% - 32px));
+  padding:15px 18px 12px;
+}
+.station-head {
+  border:0;
+  outline:0;
+  background:transparent;
+  box-shadow:none;
+  margin-bottom:10px;
+}
+.station-actions {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+.station-actions button {
+  position:relative;
+  min-height:126px;
+  padding:8px 12px 8px 8px;
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  gap:10px;
+  text-align:left;
+  border:1px solid rgba(117,169,200,.22);
+  background:linear-gradient(115deg,rgba(13,36,55,.88),rgba(7,22,36,.78));
+  overflow:hidden;
+}
+.station-actions button img {
+  display:block;
+  flex:0 0 112px;
+  width:112px;
+  height:112px;
+  object-fit:contain;
+  mix-blend-mode:screen;
+  filter:drop-shadow(0 0 9px rgba(67,190,255,.2));
+}
+.station-actions button .action-key {
+  position:absolute;
+  z-index:2;
+  left:8px;
+  top:8px;
+  display:grid;
+  place-items:center;
+  width:24px;
+  height:24px;
+  border:1px solid rgba(99,220,255,.72);
+  color:#d9f7ff;
+  background:rgba(4,17,29,.86);
+  font:700 12px ui-monospace,monospace;
+}
+.station-actions button .upgrade-copy {
+  display:flex;
+  flex:1 1 auto;
+  min-width:0;
+  flex-direction:column;
+  gap:6px;
+}
+.station-actions button .upgrade-copy b { font-size:12px; line-height:1.3; }
+.station-actions button .upgrade-copy small { font-size:10px; line-height:1.45; }
+.weapon-tier-legend {
+  border:0;
+  background:transparent;
+  box-shadow:none;
+  padding:5px 0 0;
+  margin-top:7px;
+}
+.station-hint { margin-top:7px; }
+.menu-ship-description { font-size:19.5px; }
+.ship-card strong { font-size:21.45px; }
+.ship-card small { font-size:17.55px; }
+.ship-detail b { font-size:10.4px; }
+.ship-detail p { font-size:11.7px; }
+.ship-detail small { font-size:10.4px; }
+.menu-nav-note { margin-top:2px; }
+.menu-nav-note p { line-height:1.5; }
+@media (max-width:900px) {
+  .station-actions button { min-height:108px; }
+  .station-actions button img { flex-basis:94px; width:94px; height:94px; }
+  .station-actions button .upgrade-copy b { font-size:10px; }
+  .station-actions button .upgrade-copy small { font-size:8px; }
+}
+@media (max-width:650px) {
+  .top-bar {
+    width:95%;
+    left:2.5%;
+    right:auto;
+    gap:6px;
+    padding-inline:6px;
+    justify-content:center;
+    flex-wrap:wrap;
+    height:auto;
+    min-height:50px;
+    padding-block:5px;
+  }
+  .top-bar .game-brand { font-size:8px; }
+  .top-bar .sector-pill { position:static; height:24px; font-size:7px; }
+  .top-bar .top-actions { gap:5px; font-size:7px; }
+  .top-bar .top-actions .ghost-button { padding:5px 6px; font-size:7px; }
+  .station-panel { bottom:94px; padding:9px; }
+  .station-actions { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  .station-actions button { min-height:88px; padding:5px; gap:5px; }
+  .station-actions button img { flex-basis:66px; width:66px; height:66px; }
+  .station-actions button .action-key { width:18px; height:18px; left:4px; top:4px; font-size:9px; }
+  .station-actions button .upgrade-copy b { font-size:8px; }
+  .station-actions button .upgrade-copy small { font-size:7px; }
+}
