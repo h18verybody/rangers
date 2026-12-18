@@ -2,7 +2,7 @@
 
 Самостоятельная браузерная космическая игра в духе космических RPG. Это фан-проект, вдохновлённый «Космическими рейнджерами 2», а не копия оригинальных игровых файлов или текстур.
 
-## Версия 0.5.8
+## Версия 0.5.9
 
 ### Исправление управления клавиатурой (0.5.1)
 
@@ -376,7 +376,7 @@ Engine plume gradients and filament paths are generated once per colour tier and
 Actual FPS depends on the player's GPU, browser, display resolution and number of visible entities; this build has not been benchmarked on the user's VPS or gaming PC.
 
 
-## Версия 0.5.8 — поле границы и HD-модели
+## Версия 0.5.9 — поле границы и HD-модели
 
 - Пять последних top-down изображений подключены в прежнем порядке: быстрый, танк, ремонтник, боевой, ракетный.
 - Все корпуса обрезаны по прозрачной области и повёрнуты носом вверх без уменьшения исходного пиксельного разрешения.
@@ -386,7 +386,7 @@ Actual FPS depends on the player's GPU, browser, display resolution and number o
 - Адаптивное качество Canvas быстрее снижает backing resolution при очень медленных кадрах, сохраняя исходные HD текстуры.
 
 
-### 0.5.8 — снижение нагрузки поля и возврат HD-текстур
+### 0.5.9 — снижение нагрузки поля и возврат HD-текстур
 
 - Энергетическое поле границы мира переведено на один кэшированный повторяющийся CanvasPattern и заранее созданные спрайты импульсов вместо per-frame Bezier-сэмплов, длинных `shadowBlur`-проходов и градиентов.
 - Убран радиальный градиент-заливка большой сейф-зоны с каждого кадра; сохранены читаемые кольцевые контуры.
@@ -396,4 +396,4 @@ Actual FPS depends on the player's GPU, browser, display resolution and number o
 - Адаптация backing scale Canvas стала быстрее реагировать на длинные кадры (пороговые значения 38/75 мс, диапазон масштаба 0.65–1.25).
 
 
-Проверка 0.5.8: `npm run check`, `node test/ship-upgrades.js`, `node test/ship-assets.js` и `node test/render-performance.js` проходят. Для полного `npm test` сначала установи зависимость `ws` командой `npm install`; WebSocket smoke-тест требует установленный пакет из `package.json`. FPS на целевом компьютере без реального прогона не гарантируется.
+Проверка 0.5.9: `npm run check`, `node test/ship-upgrades.js`, `node test/ship-assets.js` и `node test/render-performance.js` проходят. Для полного `npm test` сначала установи зависимость `ws` командой `npm install`; WebSocket smoke-тест требует установленный пакет из `package.json`. FPS на целевом компьютере без реального прогона не гарантируется.

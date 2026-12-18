@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#07111e" />
   <title>Предел — Свободные рейнджеры</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -20,28 +21,22 @@
           </div>
         </div>
         <div class="menu-header-status"><span class="live-dot"></span> СВОБОДНЫЙ КОСМОС <i>·</i> SOLO / CO-OP ДО 8 ПИЛОТОВ</div>
-        <div class="menu-version-pill">0.5.8 <span>WEBSOCKET BUILD</span></div>
+        <div class="menu-version-pill">0.5.9 <span>WEBSOCKET BUILD</span></div>
       </header>
 
       <nav class="menu-nav" aria-label="Главное меню">
         <div class="menu-section-title"><span>ГЛАВНЫЙ КОМАНДНЫЙ ПУНКТ</span><b>НАВИГАЦИЯ</b></div>
-        <button id="solo-button" class="menu-nav-button menu-nav-primary" type="button"><i>▶</i><span>Начать одиночную игру</span><b>↗</b></button>
-        <button id="create-room-button" class="menu-nav-button" type="button"><i>◈</i><span>Создать комнату</span><b>+</b></button>
-        <button id="connect-code-button" class="menu-nav-button" type="button"><i>⌕</i><span>Подключиться по коду</span><b>↗</b></button>
-        <button id="open-settings" class="menu-nav-button" type="button"><i>⚙</i><span>Настройки</span><b>›</b></button>
-        <button id="select-ship-button" class="menu-nav-button" type="button"><i>✦</i><span>Выбор корабля</span><b>›</b></button>
+        <button id="open-settings" class="menu-nav-button" type="button"><i>⚙</i><span>Настройки комнаты</span><b>›</b></button>
+        <button id="open-controls" class="menu-nav-button" type="button"><i>⌨</i><span>Настройка управления</span><b>›</b></button>
         <div class="menu-nav-divider"></div>
-        <div class="menu-nav-note"><span>БАЗА ГЕЛИОС</span><p>Защитный купол активен. Пираты не могут проникнуть внутрь сейф-зоны.</p></div>
-        <div class="menu-nav-note menu-nav-note-muted"><span>УПРАВЛЕНИЕ</span><p><kbd>W</kbd> ускорение <kbd>S</kbd> тормоз <kbd>A</kbd><kbd>D</kbd> поворот. Мышь — только прицел.</p></div>
+
       </nav>
 
       <section class="menu-stage" aria-label="Космическая база и выбранный корабль">
         <div class="menu-star-glow"></div>
         <canvas id="menu-base-preview" width="800" height="800" aria-hidden="true"></canvas>
         <div class="menu-shield-ring"></div>
-        <div class="menu-safe-label"><span>◈</span><b>БАЗА ГЕЛИОС</b><small>СЕЙФ-ЗОНА · ДОКИ ОТКРЫТЫ</small></div>
         <img id="menu-ship-preview" class="menu-ship-hero" src="ship-fast-058.webp" alt="Выбранный космический корабль" />
-        <div class="menu-stage-caption"><span>СЕКТОР ПОД КОНТРОЛЕМ</span><b>ВЫЛЕТ РАЗРЕШЁН</b></div>
         <div class="menu-stage-vignette"></div>
       </section>
 
@@ -62,6 +57,7 @@
           <label for="room-code">Код комнаты <small>— пусто: создать новую</small></label>
           <input id="room-code" maxlength="5" placeholder="НАПРИМЕР: K7Q2M" autocomplete="off" />
           <button id="join-button" class="menu-connect-button" type="submit">Создать / подключиться <span>↗</span></button>
+          <button id="solo-button" class="menu-nav-button menu-nav-primary menu-solo-secondary" type="button"><i>▶</i><span>Начать одиночную игру</span><b>↗</b></button>
           <p class="menu-form-hint">Оставь код пустым, чтобы создать кооперативный сектор, или введи код друга.</p>
           <p id="join-error" class="error-line" aria-live="polite"></p>
         </form>
@@ -71,7 +67,7 @@
         <div class="menu-ship-heading"><div class="menu-section-title"><span>АНГАР · ДОК 07</span><b>ВЫБЕРИ КОРАБЛЬ ДЛЯ ВЫЛЕТА</b></div><p>Пять корпусов · пять стилей боя</p></div>
         <div id="ship-cards" class="ship-cards" aria-label="Выбор корпуса"></div>
       </section>
-      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.8</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.9</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
     </div>
     <div id="settings-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="settings-backdrop" data-close-settings></div>
@@ -83,6 +79,16 @@
         <label class="range-row" for="setting-reward"><span><b>Награда за мобов</b><output id="setting-reward-value">0%</output></span><input id="setting-reward" type="range" min="-50" max="50" step="5" value="0"></label>
         <footer class="settings-actions"><button id="reset-settings" class="secondary-button" type="button">По умолчанию</button><button id="apply-settings" class="primary-button" type="button">Сохранить</button></footer>
         <p id="settings-saved" class="settings-saved" aria-live="polite"></p>
+      </section>
+    </div>
+    <div id="controls-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="controls-title">
+      <div class="settings-backdrop" data-close-controls></div>
+      <section class="settings-card controls-card">
+        <header class="settings-card-header"><div><span class="eyebrow">ПЕРСОНАЛИЗАЦИЯ</span><h2 id="controls-title">НАСТРОЙКА УПРАВЛЕНИЯ</h2></div><button id="close-controls" class="settings-close" type="button" aria-label="Закрыть">×</button></header>
+        <p class="settings-description">Нажми «Изменить», затем нужную клавишу. Для стрельбы можно назначить клавишу или оставить мышь.</p>
+        <div id="control-bindings" class="control-bindings"></div>
+        <footer class="settings-actions"><button id="reset-controls" class="secondary-button" type="button">Восстановить по умолчанию</button><button id="close-controls-done" class="primary-button" type="button">Готово</button></footer>
+        <p id="controls-saved" class="settings-saved" aria-live="polite"></p>
       </section>
     </div>
   </div>

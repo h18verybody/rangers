@@ -325,10 +325,52 @@ $('apply-settings').addEventListener('click', () => {
   setTimeout(() => $('settings-modal').classList.add('hidden'), 850);
 });
 
+
+const DEFAULT_KEYBINDS = { accelerate:'KeyW', brake:'KeyS', left:'KeyA', right:'KeyD', fire:'Mouse0', sell:'Digit1', repair:'Digit2', weapon:'Digit3', engine:'Digit4' };
+let keybinds = { ...DEFAULT_KEYBINDS };
+try {
+  const saved = JSON.parse(localStorage.getItem('predel-keybinds') || 'null');
+  if (saved && typeof saved === 'object') keybinds = { ...DEFAULT_KEYBINDS, ...saved };
+} catch {}
+const BINDING_LABELS = [
+  ['accelerate','Ускорение'],['brake','Тормоз'],['left','Поворот влево'],['right','Поворот вправо'],
+  ['fire','Огонь'],['sell','Продать руду'],['repair','Ремонт корпуса'],['weapon','Закупка оружия'],['engine','Улучшение двигателя']
+];
+let listeningBinding = null;
+const keyName = (code) => code === 'Mouse0' ? 'ЛКМ' : code.replace(/^Key/,'').replace(/^Digit/,'').replace(/^Numpad/,'Num ');
+function renderKeybinds() {
+  $('control-bindings').innerHTML = BINDING_LABELS.map(([id,label]) => `<div class="control-binding"><span>${label}</span><kbd>${keyName(keybinds[id])}</kbd><button type="button" data-bind="${id}">Изменить</button></div>`).join('');
+  $('control-bindings').querySelectorAll('[data-bind]').forEach(button => button.addEventListener('click', () => {
+    listeningBinding = button.dataset.bind;
+    button.textContent = 'Нажми клавишу…';
+    button.classList.add('listening');
+    $('controls-saved').textContent = 'Ожидаю нажатие клавиши или кнопки мыши…';
+  }));
+}
+function saveKeybinds() {
+  try { localStorage.setItem('predel-keybinds', JSON.stringify(keybinds)); } catch {}
+  renderKeybinds();
+  $('controls-saved').textContent = 'Раскладка управления сохранена.';
+}
+$('open-controls').addEventListener('click', () => { listeningBinding = null; $('controls-saved').textContent = ''; renderKeybinds(); $('controls-modal').classList.remove('hidden'); });
+function closeControls() { listeningBinding = null; $('controls-modal').classList.add('hidden'); }
+$('close-controls').addEventListener('click', closeControls);
+$('close-controls-done').addEventListener('click', closeControls);
+document.querySelectorAll('[data-close-controls]').forEach(el => el.addEventListener('click', closeControls));
+$('reset-controls').addEventListener('click', () => { keybinds = { ...DEFAULT_KEYBINDS }; saveKeybinds(); $('controls-saved').textContent = 'Управление восстановлено по умолчанию.'; });
+window.addEventListener('keydown', (e) => {
+  if (!listeningBinding) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (e.code === 'Escape') { listeningBinding = null; renderKeybinds(); return; }
+  keybinds[listeningBinding] = e.code;
+  listeningBinding = null; saveKeybinds();
+}, true);
+window.addEventListener('mousedown', (e) => {
+  if (!listeningBinding || listeningBinding !== 'fire') return;
+  e.preventDefault(); keybinds.fire = `Mouse${e.button}`; listeningBinding = null; saveKeybinds();
+}, true);
+
 $('room-code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); });
-$('create-room-button').addEventListener('click', () => { $('room-code').value = ''; $('join-form').requestSubmit(); });
-$('connect-code-button').addEventListener('click', () => { $('room-code').focus(); $('room-code').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
-$('select-ship-button').addEventListener('click', () => $('ship-selector').scrollIntoView({ behavior: 'smooth', block: 'center' }));
 
 async function enterGame(mode) {
   const solo = mode === 'solo';
@@ -429,47 +471,36 @@ for (const button of document.querySelectorAll('[data-action]')) {
   button.addEventListener('click', () => runStationAction(button.dataset.action));
 }
 
-// Use physical keyboard codes instead of e.key: e.key changes with the active
-// language layout (for example, W becomes Cyrillic 'ц' on a Russian layout).
-const MOVEMENT_BY_CODE = Object.freeze({
-  KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd'
-});
-const STATION_ACTION_BY_CODE = Object.freeze({
-  Digit1: 'sell', Digit2: 'repair', Digit3: 'weapon', Digit4: 'engine',
-  Numpad1: 'sell', Numpad2: 'repair', Numpad3: 'weapon', Numpad4: 'engine'
-});
-
+// Key bindings are configurable in the menu and stored locally.
 function isTextEntryTarget(target) {
   if (!target) return false;
   return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
-
+function bindingForCode(code) {
+  return Object.keys(keybinds).find((id) => keybinds[id] === code);
+}
 window.addEventListener('keydown', (e) => {
-  // Never steal keys while the player is typing a name, room code or chat message.
-  if (isTextEntryTarget(e.target) || isTextEntryTarget(document.activeElement)) return;
+  if (listeningBinding || isTextEntryTarget(e.target) || isTextEntryTarget(document.activeElement)) return;
   if (gameScreen.classList.contains('hidden')) return;
-
-  // Station purchases are separate from movement and only work while docked.
-  // Ignore key-repeat so holding a number cannot trigger several purchases.
-  const stationAction = STATION_ACTION_BY_CODE[e.code];
-  if (stationAction && !$('station-panel').classList.contains('hidden')) {
+  const action = bindingForCode(e.code);
+  if (!action) return;
+  if (['sell','repair','weapon','engine'].includes(action) && !$('station-panel').classList.contains('hidden')) {
     e.preventDefault();
-    if (!e.repeat) runStationAction(stationAction);
+    if (!e.repeat) runStationAction(action);
     return;
   }
-
-  const movementKey = MOVEMENT_BY_CODE[e.code];
-  if (!movementKey) return;
-  if (movementKey === 'w' && !keys.w) wDownAt = performance.now();
-  keys[movementKey] = true;
-  e.preventDefault();
+  const movement = { accelerate:'w', brake:'s', left:'a', right:'d' }[action];
+  if (movement) {
+    if (movement === 'w' && !keys.w) wDownAt = performance.now();
+    keys[movement] = true; e.preventDefault();
+  }
+  if (action === 'fire') { keys.fire = true; e.preventDefault(); }
 });
-
 window.addEventListener('keyup', (e) => {
-  const movementKey = MOVEMENT_BY_CODE[e.code];
-  if (!movementKey) return;
-  keys[movementKey] = false;
-  if (movementKey === 'w') wDownAt = 0;
+  const action = bindingForCode(e.code);
+  const movement = { accelerate:'w', brake:'s', left:'a', right:'d' }[action];
+  if (movement) { keys[movement] = false; if (movement === 'w') wDownAt = 0; }
+  if (action === 'fire') keys.fire = false;
 });
 window.addEventListener('blur', () => { keys = Object.create(null); mouse.down = false; wDownAt = 0; });
 canvas.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
@@ -504,7 +535,7 @@ function syncState(now) {
     up: Boolean(keys.w), down: Boolean(keys.s),
     turnLeft: Boolean(keys.a), turnRight: Boolean(keys.d),
     boost: Boolean(keys.w && wDownAt && now - wDownAt > 520),
-    shoot: mouse.down && !chatFocused,
+    shoot: (mouse.down || keys.fire) && !chatFocused,
     aimAngle: getAimAngle()
   };
   if (!sendRealtime({ type: 'input', input })) {
