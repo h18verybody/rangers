@@ -1,0 +1,18 @@
+'use strict';
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+const js = fs.readFileSync(require('node:path').join(__dirname, '..', 'game.js'), 'utf8');
+const server = fs.readFileSync(require('node:path').join(__dirname, '..', 'server.js'), 'utf8');
+const css = fs.readFileSync(require('node:path').join(__dirname, '..', 'style.css'), 'utf8');
+assert.match(html, /id="action-notice"/, 'center purchase-error notice must exist');
+assert.ok(html.indexOf('id="action-notice"') > html.indexOf('class="bottom-right"') && html.indexOf('id="action-notice"') > html.indexOf('</div>\n    </div>\n    <div id="death-overlay"'), 'notice must be a direct game-screen layer, not positioned inside the bottom-right chat panel');
+assert.match(js, /message\.ok\s*\)\s*\{[\s\S]*?showToast[\s\S]*?\}\s*else\s*\{\s*showPurchaseError/, 'failed purchases must use the centered notice, not ordinary toast');
+assert.match(js, /runStationAction[\s\S]*?showPurchaseError\('Нет соединения с игровым сервером\. Покупка не отправлена\.'\)/, 'local purchase-send failures must also use the centered notice');
+assert.match(js, /clearTimeout\(purchaseErrorTimer\)[\s\S]*?setTimeout\(\(\)\s*=>\s*el\.classList\.remove\('show'\),\s*1500\)/, 'purchase error must hide after 1.5 seconds');
+assert.match(css, /\.action-notice\s*\{[\s\S]*?pointer-events:\s*none/, 'purchase notice must not intercept clicks');
+assert.match(server, /if \(message\.type === 'action'\)[\s\S]*?performAction\(room, player, action\)[\s\S]*?type:\s*'action_result'/, 'purchase result must be returned directly to the player');
+const actionFn = server.slice(server.indexOf('function performAction('), server.indexOf('function updateRoom('));
+assert.ok(actionFn.length > 0, 'performAction function must exist');
+assert.doesNotMatch(actionFn, /addChat\s*\(/, 'purchase failure must not be sent to room chat');
+console.log('PASS: purchase errors display centrally for 1500ms, remain non-interactive and do not enter chat');

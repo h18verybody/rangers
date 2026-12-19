@@ -22,7 +22,7 @@
           </div>
         </div>
         <div class="menu-header-status"><span class="live-dot"></span> СВОБОДНЫЙ КОСМОС <i>·</i> SOLO / CO-OP ДО 8 ПИЛОТОВ</div>
-        <div class="menu-version-pill">0.5.16 <span>WEBSOCKET BUILD</span></div>
+        <div class="menu-version-pill">0.5.18 <span>WEBSOCKET BUILD</span></div>
       </header>
 
       <nav class="menu-nav" aria-label="Главное меню">
@@ -65,7 +65,7 @@
         <div class="menu-ship-heading"><div class="menu-section-title"><span>АНГАР · ДОК 07</span><b>ВЫБЕРИ КОРАБЛЬ ДЛЯ ВЫЛЕТА</b></div><p>Пять корпусов · пять стилей боя</p></div>
         <div id="ship-cards" class="ship-cards" aria-label="Выбор корпуса"></div>
       </section>
-      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.16</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.18</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
     </div>
     <div id="mode-select-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="mode-select-title">
       <div class="settings-backdrop" data-close-modes></div>
@@ -127,6 +127,7 @@
         <span class="touch-stick-knob"></span><small>ПРИЦЕЛ</small>
       </div>
       <button id="touch-fire" class="touch-fire-button" type="button" aria-label="Стрелять">ОГОНЬ</button>
+      <button id="touch-stop" class="touch-stop-button" type="button" aria-label="Экстренная остановка">СТОП</button>
       <span class="touch-heading-hint">Нос корабля — направление выстрела</span>
     </div>
     <div class="top-bar">
@@ -185,6 +186,7 @@
         <form id="chat-form"><input id="chat-input" maxlength="180" placeholder="Сообщение экипажу…" autocomplete="off" /><button type="submit" title="Отправить">➤</button></form>
       </div>
     </div>
+    <div id="action-notice" class="action-notice" role="status" aria-live="assertive"></div>
     <div id="death-overlay" class="death-overlay hidden"><div><span>СИГНАЛ ПОТЕРЯН</span><h2>КОРАБЛЬ УНИЧТОЖЕН</h2><p id="respawn-text">Автоматическое восстановление…</p></div></div>
   </main>
   <script src="ships.js"></script>

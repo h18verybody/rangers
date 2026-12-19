@@ -1247,3 +1247,31 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
   .siege-message { font-size:10px; margin:4px 0 6px; }
   .siege-bar-label { font-size:8px; }
 }
+
+
+/* 0.5.18 — centered, non-interactive purchase errors and emergency stop. */
+.action-notice {
+  position:absolute; z-index:40; left:50%; top:43%; transform:translate(-50%,-50%) translateY(8px);
+  width:min(440px,calc(100vw - 32px)); padding:16px 20px; box-sizing:border-box;
+  border:1px solid rgba(255,132,150,.62); border-left:3px solid #ff7b91;
+  color:#ffe8ed; background:rgba(8,19,32,.78);
+  box-shadow:0 12px 40px rgba(0,0,0,.32),inset 0 1px rgba(255,255,255,.05);
+  font:700 12px/1.5 ui-monospace,'Cascadia Code','Segoe UI Mono',monospace; text-align:center;
+  text-shadow:0 1px 5px rgba(0,0,0,.6); opacity:0; visibility:hidden; pointer-events:none;
+  transition:opacity .12s ease, transform .12s ease, visibility .12s;
+}
+.action-notice::before { content:'СИСТЕМА · ОПЕРАЦИЯ ОТКЛОНЕНА'; display:block; margin-bottom:5px; color:#ff91a4; font-size:8px; letter-spacing:.16em; }
+.action-notice.show { opacity:1; visibility:visible; transform:translate(-50%,-50%); }
+.touch-stop-button {
+  position:absolute; right:calc(22px + var(--safe-right)); bottom:calc(112px + var(--safe-bottom));
+  width:54px; height:54px; border-radius:50%; border:1px solid rgba(255,206,125,.78);
+  color:#fff0d4; background:radial-gradient(circle at 35% 28%,rgba(255,190,92,.72),rgba(99,55,17,.9));
+  box-shadow:0 0 16px rgba(255,177,70,.2),inset 0 0 12px rgba(255,226,169,.13);
+  font:800 8px ui-monospace,monospace; letter-spacing:.06em; pointer-events:auto; touch-action:none; user-select:none;
+}
+.touch-stop-button:active { transform:scale(.94); background:rgba(136,82,30,.95); }
+@media (pointer:coarse), (hover:none) and (max-width:900px) {
+  .game-screen:has(.station-panel:not(.hidden)) .touch-stop-button { bottom:calc(min(37svh,190px) + 18px + var(--safe-bottom)); }
+}
+@media (max-width:520px) { .touch-stop-button { width:48px; height:48px; right:calc(14px + var(--safe-right)); bottom:calc(104px + var(--safe-bottom)); font-size:7px; } }
+@media (max-width:360px) { .touch-stop-button { width:44px; height:44px; right:calc(10px + var(--safe-right)); } }

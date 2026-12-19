@@ -15,8 +15,8 @@ let lastState = null;
 let stateReceivedAt = 0;
 let mouse = { x: innerWidth / 2, y: innerHeight / 2, down: false };
 let keys = Object.create(null);
-const touchInput = { moveX: 0, moveY: 0, aimAngle: 0, aimActive: false, fire: false };
-let touchMovePointer = null, touchAimPointer = null, touchFirePointer = null, lastUpInput = false;
+const touchInput = { moveX: 0, moveY: 0, aimAngle: 0, aimActive: false, fire: false, stop: false };
+let touchMovePointer = null, touchAimPointer = null, touchFirePointer = null, touchStopPointer = null, lastUpInput = false;
 let wDownAt = 0;
 const DEFAULT_BALANCE_SETTINGS = { mobDamage: 0, mobHp: 0, reward: 0 };
 let balanceSettings = loadBalanceSettings();
@@ -235,10 +235,12 @@ function connectRealtime() {
           resolve();
         }
       } else if (message.type === 'action_result') {
-        lastNotice = message.message || '';
-        showToast(message.message || (message.ok ? 'Готово.' : 'Действие не выполнено.'));
-        if (message.ok && ['weapon', 'repair', 'engine'].includes(message.action)) {
-          flashUpgrade(message.action);
+        if (message.ok) {
+          lastNotice = message.message || '';
+          showToast(message.message || 'Готово.');
+          if (['weapon', 'repair', 'engine'].includes(message.action)) flashUpgrade(message.action);
+        } else {
+          showPurchaseError(message.message || 'Покупка не выполнена.');
         }
       } else if (message.type === 'error') {
         if (!settled) {
@@ -322,7 +324,7 @@ $('apply-settings').addEventListener('click', () => {
 });
 
 
-const DEFAULT_KEYBINDS = { accelerate:'KeyW', brake:'KeyS', left:'KeyA', right:'KeyD', fire:'Mouse0', sell:'Digit1', repair:'Digit2', weapon:'Digit3', engine:'Digit4', fireAlongHeading:false };
+const DEFAULT_KEYBINDS = { accelerate:'KeyW', brake:'KeyS', left:'KeyA', right:'KeyD', stop:'Space', fire:'Mouse0', sell:'Digit1', repair:'Digit2', weapon:'Digit3', engine:'Digit4', fireAlongHeading:false };
 let keybinds = { ...DEFAULT_KEYBINDS };
 try {
   const saved = JSON.parse(localStorage.getItem('predel-keybinds') || 'null');
@@ -330,11 +332,11 @@ try {
 } catch {}
 $('game-screen')?.classList.toggle('fire-heading-mode', keybinds.fireAlongHeading === true);
 const BINDING_LABELS = [
-  ['accelerate','Ускорение'],['brake','Тормоз'],['left','Поворот влево'],['right','Поворот вправо'],
+  ['accelerate','Ускорение'],['brake','Реверс / назад'],['left','Поворот влево'],['right','Поворот вправо'],['stop','Экстренная остановка'],
   ['fire','Огонь'],['sell','Продать руду'],['repair','Ремонт корпуса'],['weapon','Закупка оружия'],['engine','Улучшение двигателя']
 ];
 let listeningBinding = null;
-const keyName = (code) => code === 'Mouse0' ? 'ЛКМ' : code.replace(/^Key/,'').replace(/^Digit/,'').replace(/^Numpad/,'Num ');
+const keyName = (code) => code === 'Mouse0' ? 'ЛКМ' : code === 'Space' ? 'ПРОБЕЛ' : code.replace(/^Key/,'').replace(/^Digit/,'').replace(/^Numpad/,'Num ');
 function renderKeybinds() {
   $('control-bindings').innerHTML = BINDING_LABELS.map(([id,label]) => `<div class="control-binding"><span>${label}</span><kbd>${keyName(keybinds[id])}</kbd><button type="button" data-bind="${id}">Изменить</button></div>`).join('');
   $('control-bindings').querySelectorAll('[data-bind]').forEach(button => button.addEventListener('click', () => {
@@ -358,8 +360,8 @@ function renderKeybinds() {
 }
 function renderControlSummaries() {
   const key = (id) => keyName(keybinds[id] || DEFAULT_KEYBINDS[id]);
-  const movementMenu = `<kbd>${key('accelerate')}</kbd> ускорение<br><kbd>${key('brake')}</kbd> тормоз<br><kbd>${key('left')}</kbd> поворот влево<br><kbd>${key('right')}</kbd> поворот вправо<br><kbd>${key('fire')}</kbd> огонь`;
-  const movementGame = `<kbd>${key('accelerate')}</kbd> ускорение · <kbd>${key('brake')}</kbd> тормоз · <kbd>${key('left')}</kbd>/<kbd>${key('right')}</kbd> поворот · <kbd>${key('fire')}</kbd> огонь`;
+  const movementMenu = `<kbd>${key('accelerate')}</kbd> ускорение<br><kbd>${key('brake')}</kbd> реверс / назад<br><kbd>${key('left')}</kbd> поворот влево<br><kbd>${key('right')}</kbd> поворот вправо<br><kbd>${key('stop')}</kbd> экстренная остановка<br><kbd>${key('fire')}</kbd> огонь`;
+  const movementGame = `<kbd>${key('accelerate')}</kbd> ускорение · <kbd>${key('brake')}</kbd> реверс · <kbd>${key('left')}</kbd>/<kbd>${key('right')}</kbd> поворот · <kbd>${key('stop')}</kbd> стоп · <kbd>${key('fire')}</kbd> огонь`;
   const actions = `<kbd>${key('sell')}</kbd> продажа руды<br><kbd>${key('repair')}</kbd> регенерация корпуса<br><kbd>${key('weapon')}</kbd> улучшение орудий<br><kbd>${key('engine')}</kbd> улучшение двигателя`;
   const flightSummary = $('menu-flight-summary');
   if (flightSummary) flightSummary.innerHTML = movementMenu;
@@ -506,7 +508,7 @@ $('chat-input').addEventListener('blur', () => { chatFocused = false; });
 
 function runStationAction(action) {
   if (!session) return;
-  if (!sendRealtime({ type: 'action', action })) showToast('Нет соединения с игровым сервером.');
+  if (!sendRealtime({ type: 'action', action })) showPurchaseError('Нет соединения с игровым сервером. Покупка не отправлена.');
 }
 for (const button of document.querySelectorAll('[data-action]')) {
   button.addEventListener('click', () => runStationAction(button.dataset.action));
@@ -535,14 +537,16 @@ window.addEventListener('keydown', (e) => {
     keys[movement] = true; e.preventDefault();
   }
   if (action === 'fire') { keys.fire = true; e.preventDefault(); }
+  if (action === 'stop') { keys.stop = true; e.preventDefault(); }
 });
 window.addEventListener('keyup', (e) => {
   const action = bindingForCode(e.code);
   const movement = { accelerate:'w', brake:'s', left:'a', right:'d' }[action];
   if (movement) keys[movement] = false;
   if (action === 'fire') keys.fire = false;
+  if (action === 'stop') keys.stop = false;
 });
-window.addEventListener('blur', () => { keys = Object.create(null); mouse.down = false; touchInput.moveX = 0; touchInput.moveY = 0; touchInput.aimActive = false; touchInput.fire = false; wDownAt = 0; lastUpInput = false; resetTouchKnob('touch-move-stick'); resetTouchKnob('touch-aim-stick'); });
+window.addEventListener('blur', () => { keys = Object.create(null); mouse.down = false; touchInput.moveX = 0; touchInput.moveY = 0; touchInput.aimActive = false; touchInput.fire = false; touchInput.stop = false; touchStopPointer = null; wDownAt = 0; lastUpInput = false; resetTouchKnob('touch-move-stick'); resetTouchKnob('touch-aim-stick'); });
 canvas.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
 canvas.addEventListener('mousedown', (e) => { if (e.button === 0) mouse.down = true; });
 window.addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; });
@@ -621,6 +625,21 @@ if (touchFireButton) {
   touchFireButton.addEventListener('pointercancel', releaseTouchFire);
   touchFireButton.addEventListener('lostpointercapture', releaseTouchFire);
 }
+const touchStopButton = $('touch-stop');
+if (touchStopButton) {
+  touchStopButton.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse') return;
+    event.preventDefault(); touchStopPointer = event.pointerId; touchInput.stop = true;
+    try { touchStopButton.setPointerCapture(event.pointerId); } catch {}
+  });
+  const releaseTouchStop = (event) => {
+    if (touchStopPointer !== event.pointerId) return;
+    touchStopPointer = null; touchInput.stop = false;
+  };
+  touchStopButton.addEventListener('pointerup', releaseTouchStop);
+  touchStopButton.addEventListener('pointercancel', releaseTouchStop);
+  touchStopButton.addEventListener('lostpointercapture', releaseTouchStop);
+}
 
 function showToast(message) {
   const el = $('toast');
@@ -628,6 +647,15 @@ function showToast(message) {
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+let purchaseErrorTimer = null;
+function showPurchaseError(message) {
+  const el = $('action-notice');
+  if (!el) { showToast(message); return; }
+  el.textContent = message || 'Покупка не выполнена.';
+  el.classList.add('show');
+  clearTimeout(purchaseErrorTimer);
+  purchaseErrorTimer = setTimeout(() => el.classList.remove('show'), 1500);
 }
 
 function selfPlayer() {
@@ -668,6 +696,7 @@ function syncState(now) {
     up, down, turnLeft, turnRight,
     boost: Boolean(up && wDownAt && now - wDownAt > 520),
     shoot: (mouse.down || keys.fire || touchInput.fire) && !chatFocused,
+    stop: Boolean(keys.stop || touchInput.stop),
     fireAlongHeading: keybinds.fireAlongHeading === true,
     aimAngle: getAimAngle()
   };

@@ -257,7 +257,8 @@ function spawnPlayer(room, name, hullId = 'fast') {
     lastDamageAt: 0, boost: 100, ore: 0,
     credits: 120, kills: 0, mined: 0, deaths: 0, weaponLevel: 1, engineLevel: 1, repairLevel: 0, boosting: false,
     color: hull.color,
-    input: { up: false, down: false, turnLeft: false, turnRight: false, boost: false, shoot: false, fireAlongHeading: false, aimAngle: a },
+    input: { up: false, down: false, turnLeft: false, turnRight: false, boost: false, stop: false, shoot: false, fireAlongHeading: false, aimAngle: a },
+    reverseTargetAngle: null, reverseInputWasDown: false,
     lastSeen: Date.now(), fireAt: 0, respawnAt: 0, dockedAt: null, socket: null,
     notice: room.mode === 'solo' ? 'Одиночный сектор открыт. Уничтожайте пиратов, добывайте руду и улучшайте корабль.' : 'Добро пожаловать в сектор. Держитесь вместе!',
     score: 0
@@ -381,24 +382,13 @@ function updateRoom(room, dt) {
     }
     const i = p.input;
     const hull = SHIP_TYPES[p.hullId] || SHIP_TYPES.fast;
-    // WASD-only flight: W/S thrust forward/back, A/D rotate the hull.
-    const turnDirection = (i.turnRight ? 1 : 0) - (i.turnLeft ? 1 : 0);
-    p.turnVelocity = GAME_RULES.smoothTurnVelocity(p.turnVelocity, turnDirection, dt);
-    p.angle += p.turnVelocity * dt;
-    if (p.angle > Math.PI || p.angle < -Math.PI) p.angle = ((p.angle + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-    const forwardX = Math.cos(p.angle), forwardY = Math.sin(p.angle);
-    let ax = 0, ay = 0;
-    const boostActive = i.boost && p.boost > 0 && i.up;
-    p.boosting = Boolean(boostActive);
-    const thrust = 235 * hull.stats.thrust * (boostActive ? 1.75 : 1) * (1 + (p.engineLevel - 1) * 0.11);
-    if (i.up) { ax += forwardX * thrust; ay += forwardY * thrust; }
-    if (i.down) { ax -= forwardX * 180; ay -= forwardY * 180; }
-    p.vx = (p.vx + ax * dt) * Math.pow(i.up || i.down ? 0.991 : 0.982, dt * 30);
-    p.vy = (p.vy + ay * dt) * Math.pow(i.up || i.down ? 0.991 : 0.982, dt * 30);
+    // Arcade flight: no sideways drift. Reverse input turns the hull through
+    // 180 degrees while preserving speed; Space (or its remapped key) stops now.
+    const boostActive = i.boost && p.boost > 0 && i.up && !i.down;
+    const thrust = 235 * hull.stats.thrust * (1 + (p.engineLevel - 1) * 0.11);
     const maxSpeed = (boostActive ? 490 : 340) * hull.stats.speed;
-    const speed = Math.hypot(p.vx, p.vy);
-    if (speed > maxSpeed) { p.vx = p.vx / speed * maxSpeed; p.vy = p.vy / speed * maxSpeed; }
-    if (boostActive) p.boost = Math.max(0, p.boost - 32 * dt);
+    GAME_RULES.updateArcadeFlight(p, i, dt, { thrust, maxSpeed });
+    if (boostActive && !i.stop) p.boost = Math.max(0, p.boost - 32 * dt);
     else p.boost = Math.min(100, p.boost + 13 * dt);
     if (p.shield < p.maxShield && now - p.lastDamageAt > 1800) p.shield = Math.min(p.maxShield, p.shield + 8 * dt);
     const repairRate = GAME_RULES.repairRate(p, hull);
@@ -800,6 +790,7 @@ wss.on('connection', (ws) => {
         turnLeft: input.turnLeft === true,
         turnRight: input.turnRight === true,
         boost: input.boost === true,
+        stop: input.stop === true,
         shoot: input.shoot === true,
         fireAlongHeading: input.fireAlongHeading === true,
         aimAngle: typeof input.aimAngle === 'number' && Number.isFinite(input.aimAngle)
