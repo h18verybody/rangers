@@ -451,3 +451,8 @@ Added `test/dom-contract.js`, which checks duplicate HTML ids, verifies every re
 ## Режим «Осада Гелиоса» (0.5.16)
 
 Выберите «Режимы игры» под кнопкой одиночной игры и запустите «Осаду Гелиоса». Режим поддерживает до 8 пилотов: нужно отбить 15 волн, а затем уничтожить босса «Пожиратель Гелиоса». База имеет серверное здоровье; если оно падает до нуля — оборона проиграна. Для кооператива создатель отправляет друзьям код комнаты.
+
+
+## Version 0.5.17 — lightweight world boundary
+
+The animated outer world field has been replaced by a static cyan-blue line. The line is drawn only when a world edge intersects the viewport and uses one Canvas path and one stroke. No animated pulses, gradients, patterns, particles, shadows, or per-frame image blits are used for the world perimeter. Ship sprites and all other visual assets remain unchanged.

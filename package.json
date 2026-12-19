@@ -1,6 +1,6 @@
 {
   "name": "predel-space-rangers",
-  "version": "0.5.16",
+  "version": "0.5.17",
   "private": true,
   "description": "Predel: authoritative space sandbox with WebSocket co-op and Helios Siege survival mode",
   "engines": {
@@ -8,8 +8,8 @@
   },
   "scripts": {
     "start": "node server.js",
-    "check": "node --check aim-utils.js && node --check server.js && node --check game.js && node --check ships.js && node --check game-rules.js && node --check test/ship-upgrades.js && node --check test/websocket-smoke.js && node --check test/ship-assets.js && node --check test/render-performance.js && node --check test/dom-contract.js && node --check test/responsive-ui.js && node --check test/menu-upgrade-layout.js && node --check test/menu-background-hud.js && node --check test/mobile-controls.js && node --check siege-rules.js && node --check test/siege-mode.js && node --check test/siege-ui.js",
-    "test": "node test/dom-contract.js && node test/ship-upgrades.js && node test/ship-assets.js && node test/websocket-smoke.js && node test/render-performance.js && node test/responsive-ui.js && node test/menu-upgrade-layout.js && node test/menu-background-hud.js && node test/mobile-controls.js && node test/siege-mode.js && node test/siege-ui.js"
+    "check": "node --check aim-utils.js && node --check server.js && node --check game.js && node --check ships.js && node --check game-rules.js && node --check test/ship-upgrades.js && node --check test/websocket-smoke.js && node --check test/ship-assets.js && node --check test/render-performance.js && node --check test/boundary-light.js && node --check test/dom-contract.js && node --check test/responsive-ui.js && node --check test/menu-upgrade-layout.js && node --check test/menu-background-hud.js && node --check test/mobile-controls.js && node --check siege-rules.js && node --check test/siege-mode.js && node --check test/siege-ui.js",
+    "test": "node test/dom-contract.js && node test/ship-upgrades.js && node test/ship-assets.js && node test/render-performance.js && node test/boundary-light.js && node test/responsive-ui.js && node test/menu-upgrade-layout.js && node test/menu-background-hud.js && node test/mobile-controls.js && node test/siege-mode.js && node test/siege-ui.js && node test/websocket-smoke.js"
   },
   "dependencies": {
     "ws": "8.23.2"

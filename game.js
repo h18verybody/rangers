@@ -1199,93 +1199,51 @@ function drawEnginePlume(x, y, length, width, color, edgeColor, time, seed = 0, 
   ctx.restore();
 }
 
-let boundaryTexture = null;
-let boundaryPulseTexture = null;
-let boundaryPattern = null;
-
-function getBoundaryTextures() {
-  if (boundaryTexture && boundaryPulseTexture && boundaryPattern) return;
-  // A tiny pre-rendered repeating field strip replaces per-frame sampled
-  // Bezier paths, 3 shadowBlur strokes, emitter loops and radial gradients.
-  const edge = document.createElement('canvas');
-  edge.width = 256; edge.height = 40;
-  const eg = edge.getContext('2d');
-  const halo = eg.createLinearGradient(0, 0, 0, 40);
-  halo.addColorStop(0, 'rgba(25,112,255,0)');
-  halo.addColorStop(.34, 'rgba(25,140,255,.10)');
-  halo.addColorStop(.5, 'rgba(70,190,255,.26)');
-  halo.addColorStop(.66, 'rgba(25,140,255,.10)');
-  halo.addColorStop(1, 'rgba(25,112,255,0)');
-  eg.fillStyle = halo; eg.fillRect(0, 0, 256, 40);
-  eg.fillStyle = 'rgba(73,174,255,.52)'; eg.fillRect(0, 19, 256, 2);
-  eg.fillStyle = 'rgba(185,240,255,.9)'; eg.fillRect(0, 19, 256, 1);
-  eg.fillStyle = 'rgba(109,207,255,.46)';
-  for (let x = 12; x < 256; x += 64) eg.fillRect(x, 12, 2, 16);
-  boundaryTexture = edge;
-  boundaryPattern = ctx.createPattern(edge, 'repeat');
-
-  const pulse = document.createElement('canvas');
-  pulse.width = pulse.height = 48;
-  const pg = pulse.getContext('2d');
-  const glow = pg.createRadialGradient(24, 24, 0, 24, 24, 23);
-  glow.addColorStop(0, 'rgba(233,250,255,.92)');
-  glow.addColorStop(.16, 'rgba(102,202,255,.72)');
-  glow.addColorStop(.48, 'rgba(37,130,255,.24)');
-  glow.addColorStop(1, 'rgba(20,90,255,0)');
-  pg.fillStyle = glow; pg.fillRect(0, 0, 48, 48);
-  boundaryPulseTexture = pulse;
-}
-
-function drawWorldBoundary(camera, now) {
+function drawWorldBoundary(camera) {
   const world = state?.world;
   if (!world?.width || !world?.height) return;
+
+  // Static perimeter: one path and one stroke only. No particles, gradients,
+  // patterns, image blits, dash animation, or per-frame texture generation.
   const left = -camera.x + canvasW / 2;
   const right = world.width - camera.x + canvasW / 2;
   const top = -camera.y + canvasH / 2;
   const bottom = world.height - camera.y + canvasH / 2;
-  const margin = 44;
-  const visible = {
-    top: top >= -margin && top <= canvasH + margin,
-    bottom: bottom >= -margin && bottom <= canvasH + margin,
-    left: left >= -margin && left <= canvasW + margin,
-    right: right >= -margin && right <= canvasW + margin
-  };
-  if (!visible.top && !visible.bottom && !visible.left && !visible.right) return;
-  getBoundaryTextures();
+  const x0 = Math.max(0, left);
+  const x1 = Math.min(canvasW, right);
+  const y0 = Math.max(0, top);
+  const y1 = Math.min(canvasH, bottom);
 
-  const drawHorizontal = (y) => {
-    const x0 = Math.max(-margin, left), x1 = Math.min(canvasW + margin, right);
-    if (x1 <= x0) return;
-    ctx.fillStyle = boundaryPattern;
-    ctx.fillRect(x0, y - 20, x1 - x0, 40);
-    for (let i = 0; i < 2; i++) {
-      const t = (now * .000055 + i * .5) % 1;
-      const x = x0 + (x1 - x0) * t;
-      ctx.drawImage(boundaryPulseTexture, x - 24, y - 24, 48, 48);
-    }
-  };
-  const drawVertical = (x) => {
-    const y0 = Math.max(-margin, top), y1 = Math.min(canvasH + margin, bottom);
-    if (y1 <= y0) return;
-    ctx.save();
-    ctx.translate(x, y0);
-    ctx.rotate(Math.PI / 2);
-    ctx.fillStyle = boundaryPattern;
-    ctx.fillRect(0, -20, y1 - y0, 40);
-    for (let i = 0; i < 2; i++) {
-      const t = (now * .000055 + i * .5) % 1;
-      const y = (y1 - y0) * t;
-      ctx.drawImage(boundaryPulseTexture, y - 24, -24, 48, 48);
-    }
-    ctx.restore();
-  };
+  ctx.beginPath();
+  let visible = false;
 
-  // Four cached-texture blits at most. No per-frame path tessellation,
-  // shadowBlur passes, dashed emitter loops or gradient construction.
-  if (visible.top) drawHorizontal(top);
-  if (visible.bottom) drawHorizontal(bottom);
-  if (visible.left) drawVertical(left);
-  if (visible.right) drawVertical(right);
+  if (top >= 0 && top <= canvasH && x1 > x0) {
+    ctx.moveTo(x0, top);
+    ctx.lineTo(x1, top);
+    visible = true;
+  }
+  if (bottom >= 0 && bottom <= canvasH && x1 > x0) {
+    ctx.moveTo(x0, bottom);
+    ctx.lineTo(x1, bottom);
+    visible = true;
+  }
+  if (left >= 0 && left <= canvasW && y1 > y0) {
+    ctx.moveTo(left, y0);
+    ctx.lineTo(left, y1);
+    visible = true;
+  }
+  if (right >= 0 && right <= canvasW && y1 > y0) {
+    ctx.moveTo(right, y0);
+    ctx.lineTo(right, y1);
+    visible = true;
+  }
+
+  if (!visible) return;
+  ctx.strokeStyle = '#55caff';
+  ctx.lineWidth = 2;
+  ctx.globalAlpha = 0.9;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
 }
 
 function drawShip(entity, camera, enemy = false) {
@@ -1483,7 +1441,7 @@ function draw(now) {
     if (p.hp <= 0) continue;
     drawShip(predict(p), camera, false);
   }
-  drawWorldBoundary(camera, now);
+  drawWorldBoundary(camera);
   // Reticle.
   ctx.strokeStyle = 'rgba(177,239,255,.82)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.arc(mouse.x, mouse.y, 9, 0, Math.PI * 2); ctx.moveTo(mouse.x - 15, mouse.y); ctx.lineTo(mouse.x - 5, mouse.y); ctx.moveTo(mouse.x + 5, mouse.y); ctx.lineTo(mouse.x + 15, mouse.y); ctx.moveTo(mouse.x, mouse.y - 15); ctx.lineTo(mouse.x, mouse.y - 5); ctx.moveTo(mouse.x, mouse.y + 5); ctx.lineTo(mouse.x, mouse.y + 15); ctx.stroke();
