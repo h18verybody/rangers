@@ -294,8 +294,6 @@ function renderShipSelector() {
 
 function updateSelectedHull() {
   const ship = SHIPS[selectedHull] || SHIPS.fast;
-  $('ship-detail').style.setProperty('--ship-accent', ship.color);
-  $('ship-detail').innerHTML = `<b>ПРОИСХОЖДЕНИЕ БОНУСА · ${escapeHtml(ship.origin)}</b><small>${escapeHtml(ship.lore)}</small>`;
   const imageSrc = SHIP_ASSETS[selectedHull] || SHIP_ASSETS.fast;
   $('menu-ship-preview').src = imageSrc;
   $('menu-selected-ship-img').src = imageSrc;
@@ -349,15 +347,17 @@ function renderKeybinds() {
 }
 function renderControlSummaries() {
   const key = (id) => keyName(keybinds[id] || DEFAULT_KEYBINDS[id]);
-  const movement = `<kbd>${key('accelerate')}</kbd> ускорение · <kbd>${key('brake')}</kbd> тормоз · <kbd>${key('left')}</kbd>/<kbd>${key('right')}</kbd> поворот`;
-  const combat = `<kbd>${key('fire')}</kbd> огонь`;
-  const actions = `<kbd>${key('sell')}</kbd> продажа руды · <kbd>${key('repair')}</kbd> ремонт · <kbd>${key('weapon')}</kbd> оружие · <kbd>${key('engine')}</kbd> двигатель`;
-  const menuSummary = $('menu-control-summary');
-  if (menuSummary) menuSummary.innerHTML = `${movement}. ${combat}. У станции: ${actions}.`;
+  const movementMenu = `<kbd>${key('accelerate')}</kbd> ускорение · <kbd>${key('brake')}</kbd> тормоз<br><kbd>${key('left')}</kbd>/<kbd>${key('right')}</kbd> поворот · <kbd>${key('fire')}</kbd> огонь`;
+  const movementGame = `<kbd>${key('accelerate')}</kbd> ускорение · <kbd>${key('brake')}</kbd> тормоз · <kbd>${key('left')}</kbd>/<kbd>${key('right')}</kbd> поворот · <kbd>${key('fire')}</kbd> огонь`;
+  const actions = `<kbd>${key('sell')}</kbd> руда · <kbd>${key('repair')}</kbd> ремонт<br><kbd>${key('weapon')}</kbd> орудия · <kbd>${key('engine')}</kbd> двигатель`;
+  const flightSummary = $('menu-flight-summary');
+  if (flightSummary) flightSummary.innerHTML = movementMenu;
+  const purchaseSummary = $('menu-purchase-summary');
+  if (purchaseSummary) purchaseSummary.innerHTML = actions;
   const gameSummary = $('game-control-summary');
-  if (gameSummary) gameSummary.innerHTML = `${movement} <span>·</span> ${combat}`;
+  if (gameSummary) gameSummary.innerHTML = movementGame;
   const stationSummary = $('station-controls-hint');
-  if (stationSummary) stationSummary.innerHTML = `У станции: ${actions}. В сейф-зоне оружие отключено, а пираты не могут нанести урон.`;
+  if (stationSummary) stationSummary.innerHTML = `У станции: ${actions}. В сейф-зоне оружие отключено.`;
 }
 function saveKeybinds() {
   try { localStorage.setItem('predel-keybinds', JSON.stringify(keybinds)); } catch {}

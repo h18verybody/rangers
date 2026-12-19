@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <span class="visually-hidden" aria-hidden="true"></span>
   <div id="join-screen" class="join-screen">
     <div class="join-backdrop"></div>
     <div class="menu-shell">
@@ -21,7 +22,7 @@
           </div>
         </div>
         <div class="menu-header-status"><span class="live-dot"></span> СВОБОДНЫЙ КОСМОС <i>·</i> SOLO / CO-OP ДО 8 ПИЛОТОВ</div>
-        <div class="menu-version-pill">0.5.12 <span>WEBSOCKET BUILD</span></div>
+        <div class="menu-version-pill">0.5.13 <span>WEBSOCKET BUILD</span></div>
       </header>
 
       <nav class="menu-nav" aria-label="Главное меню">
@@ -29,9 +30,15 @@
         <button id="open-settings" class="menu-nav-button" type="button"><i>⚙</i><span>Настройки комнаты</span><b>›</b></button>
         <button id="open-controls" class="menu-nav-button" type="button"><i>⌨</i><span>Настройка управления</span><b>›</b></button>
         <div class="menu-nav-divider"></div>
-        <div class="menu-nav-note">
-          <span>УПРАВЛЕНИЕ</span>
-          <p id="menu-control-summary">W ускорение · S тормоз · A/D поворот. Мышь — направление огня.</p>
+        <div class="menu-nav-note menu-control-guide" aria-label="Краткое управление">
+          <section class="menu-control-group">
+            <span>ПОЛЁТ И БОЙ</span>
+            <p id="menu-flight-summary"><kbd>W</kbd> ускорение · <kbd>S</kbd> тормоз<br><kbd>A</kbd>/<kbd>D</kbd> поворот · <kbd>ЛКМ</kbd> огонь</p>
+          </section>
+          <section class="menu-control-group">
+            <span>ПОКУПКИ У СТАНЦИИ</span>
+            <p id="menu-purchase-summary"><kbd>1</kbd> руда · <kbd>2</kbd> ремонт<br><kbd>3</kbd> орудия · <kbd>4</kbd> двигатель</p>
+          </section>
         </div>
       </nav>
 
@@ -51,7 +58,6 @@
             <div><h2 id="menu-ship-name">Перехватчик</h2><b id="menu-ship-bonus">+18% к скорости</b></div>
           </div>
           <p id="menu-ship-description" class="menu-ship-description">Облегчённая обшивка и форсажные каналы.</p>
-          <div id="ship-detail" class="ship-detail" aria-live="polite"></div>
         </section>
         <form id="join-form" class="menu-pilot-form">
           <div class="menu-section-title"><span>ИДЕНТИФИКАЦИЯ</span><b>ПИЛОТ И СЕКТОР</b></div>
@@ -70,7 +76,7 @@
         <div class="menu-ship-heading"><div class="menu-section-title"><span>АНГАР · ДОК 07</span><b>ВЫБЕРИ КОРАБЛЬ ДЛЯ ВЫЛЕТА</b></div><p>Пять корпусов · пять стилей боя</p></div>
         <div id="ship-cards" class="ship-cards" aria-label="Выбор корпуса"></div>
       </section>
-      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.12</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.13</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
     </div>
     <div id="settings-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="settings-backdrop" data-close-settings></div>
@@ -123,16 +129,15 @@
       <div class="hud-card leaderboard-card"><div class="card-label"><span id="crew-label">ЭКИПАЖ</span><span id="crew-total">01</span></div><div id="crew-list"></div></div>
     </section>
 
-    <section id="station-panel" class="station-panel hidden">
-      <div class="station-head"><div><span class="card-label">СТАНЦИЯ ОБСЛУЖИВАНИЯ</span><h2 id="station-title">ГЕЛИОС</h2></div><span class="dock-indicator">● СТЫКОВКА ДОСТУПНА</span></div>
+    <section id="station-panel" class="station-panel hidden" aria-label="Покупка улучшений на станции">
+      <h2 id="station-title" class="visually-hidden">ГЕЛИОС</h2>
       <div class="station-actions">
         <button data-action="sell" aria-label="Продать руду"><span class="action-key">1</span><img src="upgrade-sell.webp" alt="" /><span class="upgrade-copy"><b>Продать руду</b><small class="upgrade-description">Обмен руды на кредиты</small><small class="upgrade-price">12 кр. за единицу</small></span></button>
         <button data-action="repair" aria-label="Улучшить регенерацию корпуса"><span class="action-key">2</span><img src="upgrade-repair.webp" alt="" /><span class="upgrade-copy"><b>Регенерация корпуса</b><small id="repair-rate-value" class="upgrade-description">СЕЙЧАС: 0 HP/с</small><small id="repair-cost" class="upgrade-price">100 кр. · ур. 1/50 · +0,5 HP/с</small></span></button>
         <button data-action="weapon" aria-label="Улучшить орудия"><span class="action-key">3</span><img src="upgrade-weapon.webp" alt="" /><span class="upgrade-copy"><b>Улучшить орудия</b><small id="weapon-effect" class="upgrade-description">Урон и мощность залпа</small><small id="weapon-cost" class="upgrade-price">180 кр. · ур. 2</small></span></button>
         <button data-action="engine" aria-label="Улучшить двигатель"><span class="action-key">4</span><img src="upgrade-engine.webp" alt="" /><span class="upgrade-copy"><b>Улучшить двигатель</b><small id="engine-effect" class="upgrade-description">Скорость и тяга</small><small id="engine-cost" class="upgrade-price">150 кр. · ур. 2</small></span></button>
       </div>
-      <div class="weapon-tier-legend"><span>ЦВЕТ ВЫСТРЕЛОВ:</span><b style="--tier:#53dfff">1 · ГОЛУБОЙ</b><b style="--tier:#67f29a">2 · ЗЕЛЁНЫЙ</b><b style="--tier:#c18aff">3 · ФИОЛЕТОВЫЙ</b><b style="--tier:#ffb653">4 · ОРАНЖЕВЫЙ</b><b style="--tier:#ff3b4f">5 · КРАСНЫЙ</b></div>
-      <p id="station-controls-hint" class="station-hint">Используй назначенные клавиши для покупки или действия без подтверждения. Внутри сейф-зоны оружие отключено, а пираты не могут нанести урон.</p>
+      <p id="station-controls-hint" class="visually-hidden">Используй назначенные клавиши для покупки или действия без подтверждения.</p>
     </section>
 
     <div class="bottom-left"><div id="game-control-summary" class="control-hint"></div></div>

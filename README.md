@@ -412,3 +412,13 @@ Added `test/dom-contract.js`, which checks duplicate HTML ids, verifies every re
 - Station purchase panel is now compact: four 2-column action cards retain their icons, effect descriptions, levels and prices.
 - Layout respects mobile safe-area insets and reduced-motion preferences.
 - Added `test/responsive-ui.js` for purchase-card content and responsive-layout contracts.
+
+
+## Версия 0.5.13 — минималистичная панель покупок и подсказки управления
+
+- Панель станции показывает только четыре карточки: продажа руды, регенерация корпуса, улучшение орудий и двигателя. В каждой карточке сохранены иконка, название, описание эффекта и цена/следующий уровень.
+- Заголовок станции, легенда цветов выстрелов и вспомогательная подпись скрыты из видимой панели покупок.
+- Удалён блок «Происхождение бонуса» из профиля выбранного корабля в главном меню.
+- Подсказки управления в главном меню разделены на «Полёт и бой» и «Покупки у станции». Отображаемые клавиши генерируются из текущих назначений управления.
+- Добавлен тест `test/menu-upgrade-layout.js`, проверяющий 4 карточки, наличие иконок/описаний/цен, удаление ship-detail и динамическое разделение подсказок.
+- Спрайты кораблей не изменялись.
