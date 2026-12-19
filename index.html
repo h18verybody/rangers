@@ -26,26 +26,22 @@
       </header>
 
       <nav class="menu-nav" aria-label="Главное меню">
-        <div class="menu-section-title"><span>ГЛАВНЫЙ КОМАНДНЫЙ ПУНКТ</span><b>НАВИГАЦИЯ</b></div>
         <button id="open-settings" class="menu-nav-button" type="button"><i>⚙</i><span>Настройки комнаты</span><b>›</b></button>
         <button id="open-controls" class="menu-nav-button" type="button"><i>⌨</i><span>Настройка управления</span><b>›</b></button>
         <div class="menu-nav-divider"></div>
         <div class="menu-nav-note menu-control-guide" aria-label="Краткое управление">
           <section class="menu-control-group">
             <span>ПОЛЁТ И БОЙ</span>
-            <p id="menu-flight-summary"><kbd>W</kbd> ускорение · <kbd>S</kbd> тормоз<br><kbd>A</kbd>/<kbd>D</kbd> поворот · <kbd>ЛКМ</kbd> огонь</p>
+            <p id="menu-flight-summary"><kbd>W</kbd> ускорение<br><kbd>S</kbd> тормоз<br><kbd>A</kbd> поворот влево<br><kbd>D</kbd> поворот вправо<br><kbd>ЛКМ</kbd> огонь</p>
           </section>
           <section class="menu-control-group">
             <span>ПОКУПКИ У СТАНЦИИ</span>
-            <p id="menu-purchase-summary"><kbd>1</kbd> руда · <kbd>2</kbd> ремонт<br><kbd>3</kbd> орудия · <kbd>4</kbd> двигатель</p>
+            <p id="menu-purchase-summary"><kbd>1</kbd> продажа руды<br><kbd>2</kbd> регенерация корпуса<br><kbd>3</kbd> улучшение орудий<br><kbd>4</kbd> улучшение двигателя</p>
           </section>
         </div>
       </nav>
 
-      <section class="menu-stage" aria-label="Космическая база и выбранный корабль">
-        <div class="menu-star-glow"></div>
-        <canvas id="menu-base-preview" width="800" height="800" aria-hidden="true"></canvas>
-        <div class="menu-shield-ring"></div>
+      <section class="menu-stage" aria-label="Выбранный корабль в глубоком космосе">
         <img id="menu-ship-preview" class="menu-ship-hero" src="ship-fast-058.webp" alt="Выбранный космический корабль" />
         <div class="menu-stage-vignette"></div>
       </section>
@@ -125,7 +121,7 @@
     </section>
 
     <section class="hud-right">
-      <div class="hud-card radar-card"><div class="card-label">РАДАР <span>СЕКТОР 03</span></div><canvas id="radar" width="190" height="150"></canvas><div class="radar-legend"><span><i class="legend-player"></i> ВЫ</span><span><i class="legend-enemy"></i> ПИРАТЫ</span><span><i class="legend-station"></i> СТАНЦИИ</span></div></div>
+      <div class="hud-card radar-card"><div class="card-label">РАДАР <span>СЕКТОР 03</span></div><canvas id="radar" width="247" height="195"></canvas><div class="radar-legend"><span><i class="legend-player"></i> ВЫ</span><span><i class="legend-enemy"></i> ПИРАТЫ</span><span><i class="legend-station"></i> СТАНЦИИ</span></div></div>
       <div class="hud-card leaderboard-card"><div class="card-label"><span id="crew-label">ЭКИПАЖ</span><span id="crew-total">01</span></div><div id="crew-list"></div></div>
     </section>
 

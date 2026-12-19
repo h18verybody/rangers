@@ -347,9 +347,9 @@ function renderKeybinds() {
 }
 function renderControlSummaries() {
   const key = (id) => keyName(keybinds[id] || DEFAULT_KEYBINDS[id]);
-  const movementMenu = `<kbd>${key('accelerate')}</kbd> ускорение · <kbd>${key('brake')}</kbd> тормоз<br><kbd>${key('left')}</kbd>/<kbd>${key('right')}</kbd> поворот · <kbd>${key('fire')}</kbd> огонь`;
+  const movementMenu = `<kbd>${key('accelerate')}</kbd> ускорение<br><kbd>${key('brake')}</kbd> тормоз<br><kbd>${key('left')}</kbd> поворот влево<br><kbd>${key('right')}</kbd> поворот вправо<br><kbd>${key('fire')}</kbd> огонь`;
   const movementGame = `<kbd>${key('accelerate')}</kbd> ускорение · <kbd>${key('brake')}</kbd> тормоз · <kbd>${key('left')}</kbd>/<kbd>${key('right')}</kbd> поворот · <kbd>${key('fire')}</kbd> огонь`;
-  const actions = `<kbd>${key('sell')}</kbd> руда · <kbd>${key('repair')}</kbd> ремонт<br><kbd>${key('weapon')}</kbd> орудия · <kbd>${key('engine')}</kbd> двигатель`;
+  const actions = `<kbd>${key('sell')}</kbd> продажа руды<br><kbd>${key('repair')}</kbd> регенерация корпуса<br><kbd>${key('weapon')}</kbd> улучшение орудий<br><kbd>${key('engine')}</kbd> улучшение двигателя`;
   const flightSummary = $('menu-flight-summary');
   if (flightSummary) flightSummary.innerHTML = movementMenu;
   const purchaseSummary = $('menu-purchase-summary');
@@ -833,25 +833,6 @@ function drawStation(s, camera) {
 }
 
 
-function renderMenuBasePreview() {
-  const preview = $('menu-base-preview');
-  if (!preview) return;
-  const g = preview.getContext('2d');
-  const w = preview.width, h = preview.height;
-  g.clearRect(0, 0, w, h);
-  const glow = g.createRadialGradient(w*.52,h*.5,20,w*.52,h*.5,w*.48);
-  glow.addColorStop(0,'rgba(39,165,226,.23)'); glow.addColorStop(.52,'rgba(23,105,159,.10)'); glow.addColorStop(1,'rgba(0,0,0,0)');
-  g.fillStyle = glow; g.fillRect(0,0,w,h);
-  g.save();
-  g.translate(w*.52,h*.5);
-  g.strokeStyle='rgba(87,207,255,.55)'; g.lineWidth=7; g.beginPath(); g.arc(0,0,344,0,Math.PI*2); g.stroke();
-  g.strokeStyle='rgba(169,236,255,.22)'; g.lineWidth=2; g.setLineDash([12,10]); g.beginPath(); g.arc(0,0,360,0,Math.PI*2); g.stroke(); g.setLineDash([]);
-  g.restore();
-  const base = getBaseSprite();
-  g.globalAlpha = .95;
-  g.drawImage(base, 70, 70, 660, 660);
-  g.globalAlpha = 1;
-}
 
 function seededRandom(seed) {
   let value = (Math.floor(seed * 10000) + 1) >>> 0;
@@ -1370,6 +1351,3 @@ window.addEventListener('beforeunload', () => {
 });
 
 
-// The hangar scene uses the same cached station model as the live sector.
-renderMenuBasePreview();
-spaceBackground.addEventListener('load', renderMenuBasePreview);

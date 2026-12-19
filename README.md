@@ -422,3 +422,14 @@ Added `test/dom-contract.js`, which checks duplicate HTML ids, verifies every re
 - Подсказки управления в главном меню разделены на «Полёт и бой» и «Покупки у станции». Отображаемые клавиши генерируются из текущих назначений управления.
 - Добавлен тест `test/menu-upgrade-layout.js`, проверяющий 4 карточки, наличие иконок/описаний/цен, удаление ship-detail и динамическое разделение подсказок.
 - Спрайты кораблей не изменялись.
+
+
+## Update 0.5.14 — menu background and HUD sizing
+
+- Main menu background uses the supplied purple deep-space artwork (`menu-purple-space.webp`).
+- Removed the station/base preview canvas and shield ring from the main menu; the selected ship is displayed alone.
+- Removed the navigation section title from the left menu.
+- Flight and station-purchase controls are listed one action per line and still reflect user key bindings.
+- Reduced the selected-ship description text by 20% at desktop/tablet/mobile breakpoints.
+- Increased the in-flight ship status card and radar presentation; radar backing resolution is 247×195 (from 190×150).
+- Added `test/menu-background-hud.js` to the test suite.
