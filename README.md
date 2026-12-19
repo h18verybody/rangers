@@ -1,3 +1,5 @@
+> Update 0.5.15: Added mobile dual-stick/fire touch controls and persistent nose-aligned shooting mode.
+
 # ПРЕДЕЛ / Свободные рейнджеры
 
 Самостоятельная браузерная космическая игра в духе космических RPG. Это фан-проект, вдохновлённый «Космическими рейнджерами 2», а не копия оригинальных игровых файлов или текстур.
@@ -424,7 +426,7 @@ Added `test/dom-contract.js`, which checks duplicate HTML ids, verifies every re
 - Спрайты кораблей не изменялись.
 
 
-## Update 0.5.14 — menu background and HUD sizing
+## Update 0.5.15 — menu background and HUD sizing
 
 - Main menu background uses the supplied purple deep-space artwork (`menu-purple-space.webp`).
 - Removed the station/base preview canvas and shield ring from the main menu; the selected ship is displayed alone.

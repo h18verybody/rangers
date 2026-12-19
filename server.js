@@ -165,7 +165,7 @@ function spawnPlayer(room, name, hullId = 'fast') {
     lastDamageAt: 0, boost: 100, ore: 0,
     credits: 120, kills: 0, mined: 0, deaths: 0, weaponLevel: 1, engineLevel: 1, repairLevel: 0, boosting: false,
     color: hull.color,
-    input: { up: false, down: false, turnLeft: false, turnRight: false, boost: false, shoot: false, aimAngle: a },
+    input: { up: false, down: false, turnLeft: false, turnRight: false, boost: false, shoot: false, fireAlongHeading: false, aimAngle: a },
     lastSeen: Date.now(), fireAt: 0, respawnAt: 0, dockedAt: null, socket: null,
     notice: room.mode === 'solo' ? 'Одиночный сектор открыт. Уничтожайте пиратов, добывайте руду и улучшайте корабль.' : 'Добро пожаловать в сектор. Держитесь вместе!',
     score: 0
@@ -305,7 +305,7 @@ function updateRoom(room, dt) {
     // Weapons and hostile projectiles are disabled inside the protected base perimeter.
     if (i.shoot && !isInsideSafeZone(p) && now >= p.fireAt) {
       const spread = p.weaponLevel >= 4 ? 0.035 : 0.018;
-      const aim = Number.isFinite(i.aimAngle) ? i.aimAngle : p.angle;
+      const aim = i.fireAlongHeading === true ? p.angle : (Number.isFinite(i.aimAngle) ? i.aimAngle : p.angle);
       const a = aim + rand(-spread, spread);
       const isMissile = hull.stats.missile;
       const shotSpeed = isMissile ? 360 * (1 + 0.25 * (p.weaponLevel - 1)) : 690;
@@ -636,6 +636,7 @@ wss.on('connection', (ws) => {
         turnRight: input.turnRight === true,
         boost: input.boost === true,
         shoot: input.shoot === true,
+        fireAlongHeading: input.fireAlongHeading === true,
         aimAngle: typeof input.aimAngle === 'number' && Number.isFinite(input.aimAngle)
           ? clamp(input.aimAngle, -Math.PI * 2, Math.PI * 2) : player.angle
       };

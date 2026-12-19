@@ -15,6 +15,8 @@ let lastState = null;
 let stateReceivedAt = 0;
 let mouse = { x: innerWidth / 2, y: innerHeight / 2, down: false };
 let keys = Object.create(null);
+const touchInput = { moveX: 0, moveY: 0, aimAngle: 0, aimActive: false, fire: false };
+let touchMovePointer = null, touchAimPointer = null, touchFirePointer = null, lastUpInput = false;
 let wDownAt = 0;
 const DEFAULT_BALANCE_SETTINGS = { mobDamage: 0, mobHp: 0, reward: 0 };
 let balanceSettings = loadBalanceSettings();
@@ -324,12 +326,13 @@ $('apply-settings').addEventListener('click', () => {
 });
 
 
-const DEFAULT_KEYBINDS = { accelerate:'KeyW', brake:'KeyS', left:'KeyA', right:'KeyD', fire:'Mouse0', sell:'Digit1', repair:'Digit2', weapon:'Digit3', engine:'Digit4' };
+const DEFAULT_KEYBINDS = { accelerate:'KeyW', brake:'KeyS', left:'KeyA', right:'KeyD', fire:'Mouse0', sell:'Digit1', repair:'Digit2', weapon:'Digit3', engine:'Digit4', fireAlongHeading:false };
 let keybinds = { ...DEFAULT_KEYBINDS };
 try {
   const saved = JSON.parse(localStorage.getItem('predel-keybinds') || 'null');
-  if (saved && typeof saved === 'object') keybinds = { ...DEFAULT_KEYBINDS, ...saved };
+  if (saved && typeof saved === 'object') keybinds = { ...DEFAULT_KEYBINDS, ...saved, fireAlongHeading: saved.fireAlongHeading === true };
 } catch {}
+$('game-screen')?.classList.toggle('fire-heading-mode', keybinds.fireAlongHeading === true);
 const BINDING_LABELS = [
   ['accelerate','Ускорение'],['brake','Тормоз'],['left','Поворот влево'],['right','Поворот вправо'],
   ['fire','Огонь'],['sell','Продать руду'],['repair','Ремонт корпуса'],['weapon','Закупка оружия'],['engine','Улучшение двигателя']
@@ -344,6 +347,18 @@ function renderKeybinds() {
     button.classList.add('listening');
     $('controls-saved').textContent = 'Ожидаю нажатие клавиши или кнопки мыши…';
   }));
+  const headingToggle = $('fire-heading-mode');
+  if (headingToggle) {
+    headingToggle.checked = keybinds.fireAlongHeading === true;
+    headingToggle.onchange = () => {
+      keybinds.fireAlongHeading = headingToggle.checked;
+      saveKeybinds();
+      $('controls-saved').textContent = headingToggle.checked
+        ? 'Сохранено: огонь направлен по носу корабля.'
+        : 'Сохранено: огонь направлен по курсору.';
+    };
+  }
+  $('game-screen')?.classList.toggle('fire-heading-mode', keybinds.fireAlongHeading === true);
 }
 function renderControlSummaries() {
   const key = (id) => keyName(keybinds[id] || DEFAULT_KEYBINDS[id]);
@@ -505,7 +520,6 @@ window.addEventListener('keydown', (e) => {
   }
   const movement = { accelerate:'w', brake:'s', left:'a', right:'d' }[action];
   if (movement) {
-    if (movement === 'w' && !keys.w) wDownAt = performance.now();
     keys[movement] = true; e.preventDefault();
   }
   if (action === 'fire') { keys.fire = true; e.preventDefault(); }
@@ -513,14 +527,88 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   const action = bindingForCode(e.code);
   const movement = { accelerate:'w', brake:'s', left:'a', right:'d' }[action];
-  if (movement) { keys[movement] = false; if (movement === 'w') wDownAt = 0; }
+  if (movement) keys[movement] = false;
   if (action === 'fire') keys.fire = false;
 });
-window.addEventListener('blur', () => { keys = Object.create(null); mouse.down = false; wDownAt = 0; });
+window.addEventListener('blur', () => { keys = Object.create(null); mouse.down = false; touchInput.moveX = 0; touchInput.moveY = 0; touchInput.aimActive = false; touchInput.fire = false; wDownAt = 0; lastUpInput = false; resetTouchKnob('touch-move-stick'); resetTouchKnob('touch-aim-stick'); });
 canvas.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
 canvas.addEventListener('mousedown', (e) => { if (e.button === 0) mouse.down = true; });
 window.addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// Mobile dual-stick controls: left stick steers/thrusts, right stick aims,
+// and the dedicated fire button shoots. Pointer capture keeps controls stable
+// even when a finger drifts outside its visual pad.
+function updateTouchStick(stick, event, kind) {
+  const rect = stick.getBoundingClientRect();
+  const radius = Math.max(24, Math.min(rect.width, rect.height) * 0.38);
+  const dx = event.clientX - (rect.left + rect.width / 2);
+  const dy = event.clientY - (rect.top + rect.height / 2);
+  const length = Math.hypot(dx, dy) || 1;
+  const scale = Math.min(1, radius / length);
+  const nx = (dx * scale) / radius;
+  const ny = (dy * scale) / radius;
+  const knob = stick.querySelector('.touch-stick-knob');
+  if (knob) knob.style.transform = `translate(${nx * radius}px, ${ny * radius}px)`;
+  if (kind === 'move') {
+    touchInput.moveX = Math.abs(nx) < 0.12 ? 0 : nx;
+    touchInput.moveY = Math.abs(ny) < 0.12 ? 0 : ny;
+  } else {
+    if (Math.hypot(nx, ny) > 0.18) {
+      touchInput.aimAngle = Math.atan2(ny, nx);
+      touchInput.aimActive = true;
+    }
+  }
+}
+function resetTouchKnob(id) {
+  const knob = $(`${id}`)?.querySelector('.touch-stick-knob');
+  if (knob) knob.style.transform = 'translate(0,0)';
+}
+function bindTouchStick(id, kind) {
+  const stick = $(id);
+  if (!stick) return;
+  const pointerKey = kind === 'move' ? 'move' : 'aim';
+  stick.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse') return;
+    event.preventDefault();
+    try { stick.setPointerCapture(event.pointerId); } catch {}
+    if (pointerKey === 'move') touchMovePointer = event.pointerId;
+    else touchAimPointer = event.pointerId;
+    updateTouchStick(stick, event, kind);
+  });
+  stick.addEventListener('pointermove', (event) => {
+    const active = pointerKey === 'move' ? touchMovePointer : touchAimPointer;
+    if (active !== event.pointerId) return;
+    event.preventDefault(); updateTouchStick(stick, event, kind);
+  });
+  const finish = (event) => {
+    const active = pointerKey === 'move' ? touchMovePointer : touchAimPointer;
+    if (active !== event.pointerId) return;
+    if (pointerKey === 'move') { touchMovePointer = null; touchInput.moveX = 0; touchInput.moveY = 0; }
+    else { touchAimPointer = null; /* Keep the last aim direction until the player moves the aim stick again. */ }
+    resetTouchKnob(id);
+  };
+  stick.addEventListener('pointerup', finish);
+  stick.addEventListener('pointercancel', finish);
+  stick.addEventListener('lostpointercapture', finish);
+}
+bindTouchStick('touch-move-stick', 'move');
+bindTouchStick('touch-aim-stick', 'aim');
+const touchFireButton = $('touch-fire');
+if (touchFireButton) {
+  touchFireButton.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse') return;
+    event.preventDefault(); touchFirePointer = event.pointerId; touchInput.fire = true;
+    try { touchFireButton.setPointerCapture(event.pointerId); } catch {}
+  });
+  const releaseTouchFire = (event) => {
+    if (touchFirePointer !== event.pointerId) return;
+    touchFirePointer = null; touchInput.fire = false;
+  };
+  touchFireButton.addEventListener('pointerup', releaseTouchFire);
+  touchFireButton.addEventListener('pointercancel', releaseTouchFire);
+  touchFireButton.addEventListener('lostpointercapture', releaseTouchFire);
+}
 
 function showToast(message) {
   const el = $('toast');
@@ -538,18 +626,37 @@ function selfPlayer() {
 function getAimAngle() {
   const p = selfPlayer();
   if (!p) return 0;
-  return Math.atan2(mouse.y - canvasH / 2, mouse.x - canvasW / 2);
+  const cursorAngle = Math.atan2(mouse.y - canvasH / 2, mouse.x - canvasW / 2);
+  return window.PREDEL_AIM.resolveAimAngle({
+    noseMode: keybinds.fireAlongHeading === true,
+    shipAngle: p.angle,
+    touchAimActive: touchInput.aimActive,
+    touchAimAngle: touchInput.aimAngle,
+    coarsePointer: isCoarsePointer(),
+    cursorAngle
+  });
+}
+
+function isCoarsePointer() {
+  return window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 }
 
 function syncState(now) {
   if (!session || !state || now - lastInputSentAt < 80) return;
   if (!realtimeSocket || realtimeSocket.readyState !== WebSocket.OPEN) return;
   lastInputSentAt = now;
+  const up = Boolean(keys.w || touchInput.moveY < -0.28);
+  const down = Boolean(keys.s || touchInput.moveY > 0.28);
+  const turnLeft = Boolean(keys.a || touchInput.moveX < -0.28);
+  const turnRight = Boolean(keys.d || touchInput.moveX > 0.28);
+  if (up && !lastUpInput) wDownAt = now;
+  if (!up) wDownAt = 0;
+  lastUpInput = up;
   const input = {
-    up: Boolean(keys.w), down: Boolean(keys.s),
-    turnLeft: Boolean(keys.a), turnRight: Boolean(keys.d),
-    boost: Boolean(keys.w && wDownAt && now - wDownAt > 520),
-    shoot: (mouse.down || keys.fire) && !chatFocused,
+    up, down, turnLeft, turnRight,
+    boost: Boolean(up && wDownAt && now - wDownAt > 520),
+    shoot: (mouse.down || keys.fire || touchInput.fire) && !chatFocused,
+    fireAlongHeading: keybinds.fireAlongHeading === true,
     aimAngle: getAimAngle()
   };
   if (!sendRealtime({ type: 'input', input })) {

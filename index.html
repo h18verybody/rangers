@@ -90,8 +90,12 @@
       <div class="settings-backdrop" data-close-controls></div>
       <section class="settings-card controls-card">
         <header class="settings-card-header"><div><span class="eyebrow">ПЕРСОНАЛИЗАЦИЯ</span><h2 id="controls-title">НАСТРОЙКА УПРАВЛЕНИЯ</h2></div><button id="close-controls" class="settings-close" type="button" aria-label="Закрыть">×</button></header>
-        <p class="settings-description">Нажми «Изменить», затем нужную клавишу. Для стрельбы можно назначить клавишу или оставить мышь.</p>
+        <p class="settings-description">Нажми «Изменить», затем нужную клавишу. На телефоне: левый стик — движение, правый — прицел, кнопка «Огонь» — стрельба.</p>
         <div id="control-bindings" class="control-bindings"></div>
+        <label class="fire-heading-option" for="fire-heading-mode">
+          <input id="fire-heading-mode" type="checkbox" />
+          <span><b>Стрельба в направлении носа корабля</b><small>По умолчанию стрельба направляется к курсору. При включении — строго по текущему курсу корабля.</small></span>
+        </label>
         <footer class="settings-actions"><button id="reset-controls" class="secondary-button" type="button">Восстановить по умолчанию</button><button id="close-controls-done" class="primary-button" type="button">Готово</button></footer>
         <p id="controls-saved" class="settings-saved" aria-live="polite"></p>
       </section>
@@ -99,6 +103,16 @@
   </div>
   <main id="game-screen" class="game-screen hidden">
     <canvas id="game-canvas"></canvas>
+    <div id="touch-controls" class="touch-controls" aria-label="Сенсорное управление">
+      <div id="touch-move-stick" class="touch-stick touch-move-stick" role="group" aria-label="Движение корабля">
+        <span class="touch-stick-knob"></span><small>ДВИЖЕНИЕ</small>
+      </div>
+      <div id="touch-aim-stick" class="touch-stick touch-aim-stick" role="group" aria-label="Направление прицела">
+        <span class="touch-stick-knob"></span><small>ПРИЦЕЛ</small>
+      </div>
+      <button id="touch-fire" class="touch-fire-button" type="button" aria-label="Стрелять">ОГОНЬ</button>
+      <span class="touch-heading-hint">Нос корабля — направление выстрела</span>
+    </div>
     <div class="top-bar">
       <div class="game-brand"><span class="mini-mark">✦</span><span>ПРЕДЕЛ <i>/ рейнджеры</i></span></div>
       <div class="sector-pill"><span class="live-dot"></span><span id="sector-name">СЕКТОР</span><b id="room-code-display">-----</b><button id="copy-room" title="Скопировать код комнаты">⧉</button></div>
@@ -147,6 +161,7 @@
     <div id="death-overlay" class="death-overlay hidden"><div><span>СИГНАЛ ПОТЕРЯН</span><h2>КОРАБЛЬ УНИЧТОЖЕН</h2><p id="respawn-text">Автоматическое восстановление…</p></div></div>
   </main>
   <script src="ships.js"></script>
+  <script src="aim-utils.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

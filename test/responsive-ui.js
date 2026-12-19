@@ -34,3 +34,7 @@ assert.match(css, /\.station-actions button img\s*\{[^}]*width:\s*37px/s,
 assert.match(css, /min-height:\s*48px/, 'Touch-friendly controls should remain available');
 
 console.log('PASS: responsive breakpoints, safe areas and compact purchase cards');
+
+for (const id of ['touch-move-stick','touch-aim-stick','touch-fire']) assert.ok(html.includes(`id=\"${id}\"`), `Missing phone control ${id}`);
+assert.match(css, /@media\s*\(pointer:\s*coarse\)/, 'Missing coarse-pointer control layout');
+console.log('PASS: phone dual-stick controls and coarse pointer layout');
