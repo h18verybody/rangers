@@ -22,12 +22,13 @@
           </div>
         </div>
         <div class="menu-header-status"><span class="live-dot"></span> СВОБОДНЫЙ КОСМОС <i>·</i> SOLO / CO-OP ДО 8 ПИЛОТОВ</div>
-        <div class="menu-version-pill">0.5.18 <span>WEBSOCKET BUILD</span></div>
+        <div class="menu-version-pill">0.5.21 <span>HUD EDITOR BUILD</span></div>
       </header>
 
       <nav class="menu-nav" aria-label="Главное меню">
         <button id="open-settings" class="menu-nav-button" type="button"><i>⚙</i><span>Настройки комнаты</span><b>›</b></button>
         <button id="open-controls" class="menu-nav-button" type="button"><i>⌨</i><span>Настройка управления</span><b>›</b></button>
+        <button id="open-ui-editor" class="menu-nav-button" type="button"><i>▧</i><span>Настройка интерфейса</span><b>›</b></button>
         <div class="menu-nav-divider"></div>
         <div class="menu-nav-note menu-control-guide" aria-label="Краткое управление">
           <section class="menu-control-group">
@@ -67,7 +68,7 @@
         <div class="menu-ship-heading"><div class="menu-section-title"><span>АНГАР · ДОК 07</span><b>ВЫБЕРИ КОРАБЛЬ ДЛЯ ВЫЛЕТА</b></div><p>Пять корпусов · пять стилей боя</p></div>
         <div id="ship-cards" class="ship-cards" aria-label="Выбор корпуса"></div>
       </section>
-      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.19</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.21</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
     </div>
     <div id="lobbies-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="lobbies-title">
       <div class="settings-backdrop" data-close-lobbies></div>
@@ -130,23 +131,23 @@
   <main id="game-screen" class="game-screen hidden">
     <canvas id="game-canvas"></canvas>
     <div id="touch-controls" class="touch-controls" aria-label="Сенсорное управление">
-      <div id="touch-move-stick" class="touch-stick touch-move-stick" role="group" aria-label="Движение корабля">
+      <div id="touch-move-stick" class="touch-stick touch-move-stick" data-ui-editable="touch-move" data-ui-label="Стик движения" role="group" aria-label="Движение корабля">
         <span class="touch-stick-knob"></span><small>ДВИЖЕНИЕ</small>
       </div>
-      <div id="touch-aim-stick" class="touch-stick touch-aim-stick" role="group" aria-label="Направление прицела">
+      <div id="touch-aim-stick" class="touch-stick touch-aim-stick" data-ui-editable="touch-aim" data-ui-label="Стик прицела" role="group" aria-label="Направление прицела">
         <span class="touch-stick-knob"></span><small>ПРИЦЕЛ</small>
       </div>
-      <button id="touch-fire" class="touch-fire-button" type="button" aria-label="Стрелять">ОГОНЬ</button>
-      <button id="touch-stop" class="touch-stop-button" type="button" aria-label="Экстренная остановка">СТОП</button>
+      <button id="touch-fire" class="touch-fire-button" data-ui-editable="touch-fire" data-ui-label="Кнопка огня" type="button" aria-label="Стрелять">ОГОНЬ</button>
+      <button id="touch-stop" class="touch-stop-button" data-ui-editable="touch-stop" data-ui-label="Кнопка остановки" type="button" aria-label="Экстренная остановка">СТОП</button>
       <span class="touch-heading-hint">Нос корабля — направление выстрела</span>
     </div>
-    <div class="top-bar">
+    <div class="top-bar" data-ui-editable="topbar" data-ui-label="Верхняя панель">
       <div class="game-brand"><span class="mini-mark">✦</span><span>ПРЕДЕЛ <i>/ рейнджеры</i></span></div>
       <div class="sector-pill"><span class="live-dot"></span><span id="sector-name">СЕКТОР</span><b id="room-code-display">-----</b><button id="copy-room" title="Скопировать код комнаты">⧉</button></div>
       <div class="top-actions"><span id="fps-display" class="fps-display">60 FPS</span><span id="ping-display" class="ping-display">— MS</span><span id="player-count">1 / 8 ПИЛОТОВ</span><button id="leave-button" class="ghost-button">Покинуть сектор ↗</button></div>
     </div>
 
-    <section id="siege-status" class="siege-status hidden" aria-live="polite" aria-label="Статус обороны Гелиоса">
+    <section id="siege-status" class="siege-status hidden" data-ui-editable="siege" data-ui-label="Статус осады" aria-live="polite" aria-label="Статус обороны Гелиоса">
       <div class="siege-status-head"><span id="siege-phase-label">ОСАДА ГЕЛИОСА</span><b id="siege-wave-label">ВОЛНА 0 / 15</b></div>
       <div id="siege-message" class="siege-message">Подготовьтесь к первой атаке</div>
       <div class="siege-bar-label"><span>ЦЕЛОСТНОСТЬ БАЗЫ</span><b id="siege-base-value">3200 / 3200</b></div>
@@ -157,7 +158,7 @@
       </div>
     </section>
 
-    <section class="hud-left">
+    <section class="hud-left" data-ui-editable="player" data-ui-label="Состояние корабля">
       <div class="hud-card pilot-card">
         <div class="card-label">ВАШ КОРАБЛЬ <span id="ship-state">В ПОЛЁТЕ</span></div>
         <div class="pilot-name-line"><strong id="hud-name">Пилот</strong><span id="ship-level">ПЕРЕХВАТЧИК</span></div>
@@ -172,12 +173,12 @@
       </div>
     </section>
 
-    <section class="hud-right">
+    <section class="hud-right" data-ui-editable="radar" data-ui-label="Радар и экипаж">
       <div class="hud-card radar-card"><div class="card-label">РАДАР <span>СЕКТОР 03</span></div><canvas id="radar" width="247" height="195"></canvas><div class="radar-legend"><span><i class="legend-player"></i> ВЫ</span><span><i class="legend-enemy"></i> ПИРАТЫ</span><span><i class="legend-station"></i> СТАНЦИИ</span></div></div>
       <div class="hud-card leaderboard-card"><div class="card-label"><span id="crew-label">ЭКИПАЖ</span><span id="crew-total">01</span></div><div id="crew-list"></div></div>
     </section>
 
-    <section id="station-panel" class="station-panel hidden" aria-label="Покупка улучшений на станции">
+    <section id="station-panel" class="station-panel hidden" data-ui-editable="station" data-ui-label="Покупка улучшений" aria-label="Покупка улучшений на станции">
       <h2 id="station-title" class="visually-hidden">ГЕЛИОС</h2>
       <div class="station-actions">
         <button data-action="sell" aria-label="Продать руду"><span class="action-key">1</span><img src="upgrade-sell.webp" alt="" /><span class="upgrade-copy"><b>Продать руду</b><small class="upgrade-description">Обмен руды на кредиты</small><small class="upgrade-price">12 кр. за единицу</small></span></button>
@@ -188,16 +189,41 @@
       <p id="station-controls-hint" class="visually-hidden">Используй назначенные клавиши для покупки или действия без подтверждения.</p>
     </section>
 
-    <div class="bottom-left"><div id="game-control-summary" class="control-hint"></div></div>
-    <div class="bottom-right">
+    <div class="bottom-left" data-ui-editable="controls-hint" data-ui-label="Подсказка управления"><div id="game-control-summary" class="control-hint"></div></div>
+    <div class="bottom-right" data-ui-editable="chat" data-ui-label="Чат и уведомления">
       <div id="toast" class="toast" aria-live="polite"></div>
       <div class="chat-box">
         <div id="chat-messages" class="chat-messages"></div>
         <form id="chat-form"><input id="chat-input" maxlength="180" placeholder="Сообщение экипажу…" autocomplete="off" /><button type="submit" title="Отправить">➤</button></form>
       </div>
     </div>
-    <div id="action-notice" class="action-notice" role="status" aria-live="assertive"></div>
+    <div id="action-notice" class="action-notice" data-ui-editable="action-notice" data-ui-label="Системные уведомления" role="status" aria-live="assertive"></div>
     <div id="death-overlay" class="death-overlay hidden"><div><span>СИГНАЛ ПОТЕРЯН</span><h2>КОРАБЛЬ УНИЧТОЖЕН</h2><p id="respawn-text">Автоматическое восстановление…</p></div></div>
+
+    <aside id="ui-editor-panel" class="ui-editor-panel hidden" role="dialog" aria-modal="true" aria-labelledby="ui-editor-title">
+      <header class="ui-editor-header">
+        <div><span class="eyebrow">ПЕРСОНАЛЬНАЯ КОМПОНОВКА</span><h2 id="ui-editor-title">РЕДАКТОР ИНТЕРФЕЙСА</h2></div>
+        <button id="ui-editor-close" class="settings-close" type="button" aria-label="Закрыть редактор">×</button>
+      </header>
+      <p class="ui-editor-help">Перетаскивай подсвеченные панели. Выбери элемент, чтобы изменить размер и шрифт. Настройки сохраняются отдельно для ПК, планшета и телефона.</p>
+      <div class="ui-editor-tools">
+        <label><input id="ui-editor-grid" type="checkbox" checked> Сетка</label>
+        <label><input id="ui-editor-snap" type="checkbox" checked> Привязка</label>
+      </div>
+      <div class="ui-editor-section-title">ЭЛЕМЕНТЫ ИНТЕРФЕЙСА</div>
+      <div id="ui-editor-elements" class="ui-editor-elements"></div>
+      <section id="ui-editor-selection" class="ui-editor-selection">
+        <div class="ui-editor-section-title">ВЫБРАННЫЙ ЭЛЕМЕНТ</div>
+        <b id="ui-editor-selected-name">Выбери панель на экране</b>
+        <label class="ui-editor-slider"><span>Размер элемента <output id="ui-editor-scale-value">100%</output></span><input id="ui-editor-scale" type="range" min="70" max="150" step="5" value="100" disabled></label>
+        <label class="ui-editor-slider"><span>Размер шрифта <output id="ui-editor-font-value">100%</output></span><input id="ui-editor-font" type="range" min="75" max="160" step="5" value="100" disabled></label>
+      </section>
+      <footer class="ui-editor-actions">
+        <button id="ui-editor-reset" class="secondary-button" type="button">Восстановить по умолчанию</button>
+        <button id="ui-editor-done" class="primary-button" type="button">Сохранить и выйти</button>
+      </footer>
+      <p id="ui-editor-status" class="ui-editor-status" aria-live="polite">Макет сохраняется автоматически.</p>
+    </aside>
   </main>
   <script src="ships.js"></script>
   <script src="aim-utils.js"></script>

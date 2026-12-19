@@ -11,6 +11,8 @@ const SHIPS = window.SHIP_TYPES;
 
 let session = null;
 let state = null;
+let uiEditorPreview = false;
+let uiEditMode = false;
 let lastState = null;
 let stateReceivedAt = 0;
 let mouse = { x: innerWidth / 2, y: innerHeight / 2, down: false };
@@ -883,6 +885,7 @@ function renderHud() {
   if (me.hp <= 0) $('respawn-text').textContent = `Восстановление через ${Math.max(1, Math.ceil(me.respawnIn / 1000))} сек.`;
   const crew = [...state.players].sort((a, b) => b.kills - a.kills || b.ore - a.ore);
   $('crew-list').innerHTML = crew.map(p => `<div class="crew-row"><i class="crew-dot" style="background:${p.color};color:${p.color}"></i><span>${escapeHtml(p.name)}</span><small>${p.kills} ФРАГ.</small></div>`).join('');
+  if (typeof reapplySavedUiFont === 'function') reapplySavedUiFont('radar');
 }
 
 function escapeHtml(text) {
@@ -908,6 +911,7 @@ function renderChat(messages) {
   }
   while (box.children.length > 32) box.removeChild(box.firstChild);
   if (nearBottom) box.scrollTop = box.scrollHeight;
+  if (typeof reapplySavedUiFont === 'function') reapplySavedUiFont('chat');
 }
 
 function worldToScreen(x, y, camera) { return { x: x - camera.x + canvasW / 2, y: y - camera.y + canvasH / 2 }; }
@@ -1698,10 +1702,368 @@ function updatePerformance(now) {
 function frame(now) {
   if (!session) return;
   updatePerformance(now);
-  syncState(now);
+  if (!uiEditorPreview && !uiEditMode) syncState(now);
   draw(now);
   requestAnimationFrame(frame);
 }
+
+
+// WoW-style Edit Mode for the game HUD. Layouts are local and separated by
+// desktop/tablet/mobile profile; no gameplay or server state is changed.
+const UI_EDITOR_ITEMS = [
+  ['topbar', 'Верхняя панель'],
+  ['player', 'Состояние корабля'],
+  ['radar', 'Радар и экипаж'],
+  ['station', 'Покупка улучшений'],
+  ['chat', 'Чат и уведомления'],
+  ['controls-hint', 'Подсказка управления'],
+  ['siege', 'Статус осады'],
+  ['action-notice', 'Системные уведомления'],
+  ['touch-move', 'Стик движения'],
+  ['touch-aim', 'Стик прицела'],
+  ['touch-fire', 'Кнопка огня'],
+  ['touch-stop', 'Кнопка остановки']
+];
+const UI_LAYOUT_KEY = 'predel-ui-layout-v1';
+const uiBaseFontSizes = new WeakMap();
+let uiLayoutStore = { version: 1, profiles: {} };
+let activeUiProfile = '';
+let selectedUiFrameId = null;
+let uiDragState = null;
+
+function getUiProfile() {
+  const coarse = window.matchMedia('(pointer:coarse)').matches;
+  const shortSide = Math.min(window.innerWidth, window.innerHeight);
+  if (window.innerWidth <= 650 || (coarse && shortSide <= 600)) return 'mobile';
+  if (window.innerWidth <= 1100 || coarse) return 'tablet';
+  return 'desktop';
+}
+function readUiLayoutStore() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(UI_LAYOUT_KEY) || 'null');
+    if (stored && stored.version === 1 && stored.profiles && typeof stored.profiles === 'object') uiLayoutStore = stored;
+  } catch { uiLayoutStore = { version: 1, profiles: {} }; }
+}
+function uiProfileConfig(profile = activeUiProfile || getUiProfile()) {
+  if (!uiLayoutStore.profiles[profile]) uiLayoutStore.profiles[profile] = { elements: {}, grid: true, snap: true, gridSize: 24 };
+  const config = uiLayoutStore.profiles[profile];
+  if (!config.elements) config.elements = {};
+  if (typeof config.grid !== 'boolean') config.grid = true;
+  if (typeof config.snap !== 'boolean') config.snap = true;
+  if (!Number.isFinite(config.gridSize)) config.gridSize = 24;
+  return config;
+}
+function uiElement(id) { return document.querySelector(`[data-ui-editable="${id}"]`); }
+function saveUiLayout() {
+  try { localStorage.setItem(UI_LAYOUT_KEY, JSON.stringify(uiLayoutStore)); } catch {}
+}
+function frameContainer(element) {
+  if (element.parentElement?.classList.contains('touch-controls')) return element.parentElement;
+  return gameScreen;
+}
+function applyUiFontScale(element, factor) {
+  const nodes = [element, ...element.querySelectorAll('*')];
+  for (const node of nodes) {
+    if (!(node instanceof HTMLElement)) continue;
+    if (!uiBaseFontSizes.has(node)) {
+      const current = Number.parseFloat(getComputedStyle(node).fontSize);
+      if (Number.isFinite(current) && current > 0) uiBaseFontSizes.set(node, current);
+    }
+    const base = uiBaseFontSizes.get(node);
+    if (!base) continue;
+    if (Math.abs(factor - 1) < .001) node.style.removeProperty('font-size');
+    else node.style.setProperty('font-size', `${Math.round(base * factor * 10) / 10}px`, 'important');
+  }
+}
+function applyUiElementConfig(id) {
+  const element = uiElement(id);
+  if (!element) return;
+  const config = uiProfileConfig().elements[id] || {};
+  element.classList.toggle('ui-user-hidden', config.visible === false);
+  element.style.setProperty('zoom', String(Number.isFinite(config.scale) ? config.scale : 1), 'important');
+  applyUiFontScale(element, Number.isFinite(config.fontScale) ? config.fontScale : 1);
+  if (Number.isFinite(config.x) && Number.isFinite(config.y)) {
+    element.style.position = 'absolute';
+    element.style.left = `${Math.max(0, Math.min(1, config.x)) * 100}%`;
+    element.style.top = `${Math.max(0, Math.min(1, config.y)) * 100}%`;
+    element.style.right = 'auto';
+    element.style.bottom = 'auto';
+    element.style.transform = 'none';
+  } else {
+    element.style.removeProperty('position');
+    element.style.removeProperty('left');
+    element.style.removeProperty('top');
+    element.style.removeProperty('right');
+    element.style.removeProperty('bottom');
+    element.style.removeProperty('transform');
+  }
+}
+function applyAllUiLayout() {
+  const nextProfile = getUiProfile();
+  if (activeUiProfile !== nextProfile) activeUiProfile = nextProfile;
+  const config = uiProfileConfig(activeUiProfile);
+  for (const [id] of UI_EDITOR_ITEMS) applyUiElementConfig(id);
+  gameScreen.style.setProperty('--ui-grid-size', `${Math.max(12, Math.min(64, config.gridSize || 24))}px`);
+  gameScreen.classList.toggle('ui-grid-visible', uiEditMode && config.grid);
+}
+function uiFrameRect(element) {
+  const container = frameContainer(element).getBoundingClientRect();
+  const rect = element.getBoundingClientRect();
+  return { container, rect, x: (rect.left - container.left) / Math.max(1, container.width), y: (rect.top - container.top) / Math.max(1, container.height) };
+}
+function ensureUiFramePosition(id) {
+  const element = uiElement(id);
+  if (!element) return null;
+  const config = uiProfileConfig().elements[id] ||= {};
+  if (!Number.isFinite(config.x) || !Number.isFinite(config.y)) {
+    const { x, y } = uiFrameRect(element);
+    config.x = Math.max(0, Math.min(1, x));
+    config.y = Math.max(0, Math.min(1, y));
+    applyUiElementConfig(id);
+  }
+  return config;
+}
+function reapplySavedUiFont(id) {
+  const element = uiElement(id);
+  if (!element) return;
+  const factor = uiProfileConfig().elements[id]?.fontScale || 1;
+  applyUiFontScale(element, factor);
+}
+function selectUiFrame(id) {
+  const element = uiElement(id);
+  if (!element) return;
+  if (selectedUiFrameId) uiElement(selectedUiFrameId)?.classList.remove('ui-edit-selected');
+  selectedUiFrameId = id;
+  ensureUiFramePosition(id);
+  element.classList.add('ui-edit-selected');
+  const config = uiProfileConfig().elements[id] || {};
+  $('ui-editor-selected-name').textContent = element.dataset.uiLabel || id;
+  $('ui-editor-scale').disabled = false;
+  $('ui-editor-font').disabled = false;
+  $('ui-editor-scale').value = String(Math.round((config.scale || 1) * 100));
+  $('ui-editor-font').value = String(Math.round((config.fontScale || 1) * 100));
+  $('ui-editor-scale-value').textContent = `${$('ui-editor-scale').value}%`;
+  $('ui-editor-font-value').textContent = `${$('ui-editor-font').value}%`;
+  document.querySelectorAll('.ui-editor-row').forEach(row => row.classList.toggle('selected', row.dataset.uiRow === id));
+}
+function renderUiEditorElements() {
+  const container = $('ui-editor-elements');
+  const config = uiProfileConfig();
+  container.innerHTML = UI_EDITOR_ITEMS.map(([id, label]) => {
+    const element = uiElement(id);
+    if (!element) return '';
+    const visible = config.elements[id]?.visible !== false;
+    return `<div class="ui-editor-row" data-ui-row="${id}"><label><input type="checkbox" data-ui-visible="${id}" ${visible ? 'checked' : ''}><span>${label}</span></label><button type="button" data-ui-select="${id}">ИЗМЕНИТЬ</button></div>`;
+  }).join('');
+  container.querySelectorAll('[data-ui-visible]').forEach(input => input.addEventListener('change', () => {
+    const id = input.dataset.uiVisible;
+    const elementConfig = uiProfileConfig().elements[id] ||= {};
+    elementConfig.visible = input.checked;
+    applyUiElementConfig(id);
+    saveUiLayout();
+    $('ui-editor-status').textContent = input.checked ? 'Элемент показан.' : 'Элемент скрыт.';
+  }));
+  container.querySelectorAll('[data-ui-select]').forEach(button => button.addEventListener('click', () => selectUiFrame(button.dataset.uiSelect)));
+}
+function createUiEditorPreviewState() {
+  const hull = selectedHull || 'fast';
+  const player = {
+    id: 'ui-preview-pilot', name: 'Пилот', hullId: hull, x: 1600, y: 1200, vx: 0, vy: 0, angle: -Math.PI / 2,
+    hp: 87, maxHp: 100, shield: 24, maxShield: 30, boost: 72, ore: 18, credits: 1240, kills: 12,
+    color: (SHIPS[hull] || SHIPS.fast).color, weaponLevel: 3, engineLevel: 2, repairLevel: 4,
+    deaths: 0, respawnIn: 0, score: 1200, boosting: false
+  };
+  const stations = [
+    { id: 'helios', name: 'БАЗА ГЕЛИОС', x: 1600, y: 1200, color: '#70d7ff', base: true },
+    { id: 'nadir', name: 'НАДИР', x: 2780, y: 520, color: '#9cf0bd' },
+    { id: 'vesta', name: 'ВЕСТА', x: 520, y: 1900, color: '#e5b7ff' }
+  ];
+  const enemies = Array.from({ length: 5 }, (_, i) => ({
+    id: `preview-enemy-${i}`, type: i === 4 ? 'raider' : 'scout',
+    x: 1180 + i * 120, y: 790 + (i % 2) * 160, vx: 0, vy: 0, angle: Math.PI / 2,
+    hp: i === 4 ? 6 : 3, maxHp: i === 4 ? 6 : 3, radius: i === 4 ? 24 : 18
+  }));
+  const asteroids = Array.from({ length: 12 }, (_, i) => ({
+    id: `preview-asteroid-${i}`, x: 900 + (i % 4) * 430, y: 470 + Math.floor(i / 4) * 420,
+    r: 28 + (i % 3) * 8, hp: 3, maxHp: 3, seed: i * 17
+  }));
+  return {
+    room: 'PREVIEW', mode: 'siege', maxPlayers: 8, world: { width: 3200, height: 2400 }, serverTime: Date.now(),
+    wave: 7, settings: { mobDamage: 0, mobHp: 0, reward: 0 }, safeZone: null,
+    players: [player], enemies, asteroids, bullets: [], stations, playerCount: 1,
+    siege: { wave: 7, totalWaves: 15, phase: 'wave', spawnRemaining: 3, spawnTotal: 12, baseHp: 2470, baseMaxHp: 3200, bossHp: 0, bossMaxHp: 0, outcome: null }
+  };
+}
+function beginUiEditorPreview() {
+  if (!session) {
+    uiEditorPreview = true;
+    session = { room: 'PREVIEW', player: 'ui-preview-pilot', name: 'Пилот', mode: 'siege', hull: selectedHull };
+    state = createUiEditorPreviewState();
+    joinScreen.classList.add('hidden');
+    gameScreen.classList.remove('hidden');
+    gameScreen.classList.add('ui-editor-preview');
+    renderHud();
+    $('action-notice').textContent = 'Пример системного уведомления — панель можно переместить и изменить её размер.';
+    $('action-notice').classList.add('show');
+    renderChat([
+      { id: 'preview-chat-1', name: 'СИСТЕМА', text: 'Осада Гелиоса: волна 7/15. Враги приближаются!', ts: Date.now(), system: true },
+      { id: 'preview-chat-2', name: 'Пилот', text: 'Проверка интерфейса — всё готово к вылету.', ts: Date.now(), color: '#80ddff' }
+    ]);
+    requestAnimationFrame(frame);
+  }
+}
+function openInterfaceEditor() {
+  beginUiEditorPreview();
+  uiEditMode = true;
+  gameScreen.classList.add('ui-edit-mode');
+  $('ui-editor-panel').classList.remove('hidden');
+  const config = uiProfileConfig();
+  $('ui-editor-grid').checked = config.grid;
+  $('ui-editor-snap').checked = config.snap;
+  renderUiEditorElements();
+  applyAllUiLayout();
+  $('ui-editor-status').textContent = `Профиль: ${activeUiProfile === 'mobile' ? 'телефон' : activeUiProfile === 'tablet' ? 'планшет' : 'ПК'}. Изменения сохраняются автоматически.`;
+}
+function closeInterfaceEditor() {
+  uiEditMode = false;
+  gameScreen.classList.remove('ui-edit-mode', 'ui-grid-visible');
+  $('ui-editor-panel').classList.add('hidden');
+  $('action-notice').classList.remove('show');
+  if (selectedUiFrameId) uiElement(selectedUiFrameId)?.classList.remove('ui-edit-selected');
+  selectedUiFrameId = null;
+  uiDragState = null;
+  if (uiEditorPreview) {
+    uiEditorPreview = false;
+    session = null; state = null; lastState = null;
+    gameScreen.classList.add('hidden');
+    gameScreen.classList.remove('ui-editor-preview', 'ui-edit-mode');
+    joinScreen.classList.remove('hidden');
+  }
+}
+function resetUiLayout() {
+  uiLayoutStore = { version: 1, profiles: {} };
+  activeUiProfile = getUiProfile();
+  for (const [id] of UI_EDITOR_ITEMS) {
+    const element = uiElement(id);
+    if (!element) continue;
+    element.classList.remove('ui-user-hidden', 'ui-edit-selected', 'ui-edit-dragging');
+    element.style.removeProperty('position'); element.style.removeProperty('left'); element.style.removeProperty('top');
+    element.style.removeProperty('right'); element.style.removeProperty('bottom'); element.style.removeProperty('transform');
+    element.style.removeProperty('zoom');
+    for (const node of [element, ...element.querySelectorAll('*')]) if (node instanceof HTMLElement) node.style.removeProperty('font-size');
+  }
+  selectedUiFrameId = null;
+  $('ui-editor-grid').checked = true; $('ui-editor-snap').checked = true;
+  $('ui-editor-selected-name').textContent = 'Выбери панель на экране';
+  $('ui-editor-scale').disabled = true; $('ui-editor-font').disabled = true;
+  $('ui-editor-scale').value = '100'; $('ui-editor-font').value = '100';
+  $('ui-editor-scale-value').textContent = '100%'; $('ui-editor-font-value').textContent = '100%';
+  saveUiLayout();
+  renderUiEditorElements();
+  applyAllUiLayout();
+  $('ui-editor-status').textContent = 'Интерфейс полностью восстановлен.';
+}
+function clampUiPosition(element, config, xPx, yPx, containerRect) {
+  const rect = element.getBoundingClientRect();
+  const maxX = Math.max(0, containerRect.width - rect.width);
+  const maxY = Math.max(0, containerRect.height - rect.height);
+  const profile = uiProfileConfig();
+  const grid = Math.max(12, Math.min(64, profile.gridSize || 24));
+  if (profile.snap) {
+    xPx = Math.round(xPx / grid) * grid;
+    yPx = Math.round(yPx / grid) * grid;
+    // Snap to other visible UI edges when they are close enough.
+    for (const [otherId] of UI_EDITOR_ITEMS) {
+      if (otherId === element.dataset.uiEditable) continue;
+      const other = uiElement(otherId);
+      if (!other || other.classList.contains('hidden') || other.classList.contains('ui-user-hidden')) continue;
+      const otherRect = other.getBoundingClientRect();
+      const candidatesX = [otherRect.left - containerRect.left, otherRect.right - containerRect.left, otherRect.left - containerRect.left - rect.width, otherRect.right - containerRect.left - rect.width];
+      const candidatesY = [otherRect.top - containerRect.top, otherRect.bottom - containerRect.top, otherRect.top - containerRect.top - rect.height, otherRect.bottom - containerRect.top - rect.height];
+      for (const candidate of candidatesX) if (Math.abs(xPx - candidate) < 12) { xPx = candidate; break; }
+      for (const candidate of candidatesY) if (Math.abs(yPx - candidate) < 12) { yPx = candidate; break; }
+    }
+  }
+  xPx = Math.max(0, Math.min(maxX, xPx)); yPx = Math.max(0, Math.min(maxY, yPx));
+  config.x = xPx / Math.max(1, containerRect.width);
+  config.y = yPx / Math.max(1, containerRect.height);
+}
+function handleUiEditorPointerDown(event) {
+  if (!uiEditMode || $('ui-editor-panel').contains(event.target)) return;
+  const element = event.target.closest?.('[data-ui-editable]');
+  if (!element) return;
+  event.preventDefault(); event.stopPropagation();
+  const id = element.dataset.uiEditable;
+  selectUiFrame(id);
+  const config = ensureUiFramePosition(id);
+  const { container, rect } = uiFrameRect(element);
+  uiDragState = { id, element, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, left: rect.left - container.left, top: rect.top - container.top, container };
+  element.classList.add('ui-edit-dragging');
+  try { element.setPointerCapture(event.pointerId); } catch {}
+  void config;
+}
+function handleUiEditorPointerMove(event) {
+  if (!uiDragState || event.pointerId !== uiDragState.pointerId) return;
+  event.preventDefault();
+  const drag = uiDragState;
+  const config = uiProfileConfig().elements[drag.id] || (uiProfileConfig().elements[drag.id] = {});
+  clampUiPosition(drag.element, config, drag.left + event.clientX - drag.startX, drag.top + event.clientY - drag.startY, drag.container);
+  applyUiElementConfig(drag.id);
+  saveUiLayout();
+}
+function finishUiEditorDrag(event) {
+  if (!uiDragState || (event && event.pointerId !== uiDragState.pointerId)) return;
+  uiDragState.element.classList.remove('ui-edit-dragging');
+  uiDragState = null;
+  saveUiLayout();
+}
+
+readUiLayoutStore();
+activeUiProfile = getUiProfile();
+applyAllUiLayout();
+$('open-ui-editor').addEventListener('click', openInterfaceEditor);
+$('ui-editor-close').addEventListener('click', closeInterfaceEditor);
+$('ui-editor-done').addEventListener('click', closeInterfaceEditor);
+$('ui-editor-reset').addEventListener('click', resetUiLayout);
+$('ui-editor-grid').addEventListener('change', () => {
+  uiProfileConfig().grid = $('ui-editor-grid').checked;
+  gameScreen.classList.toggle('ui-grid-visible', uiEditMode && uiProfileConfig().grid);
+  saveUiLayout();
+});
+$('ui-editor-snap').addEventListener('change', () => {
+  uiProfileConfig().snap = $('ui-editor-snap').checked;
+  saveUiLayout();
+});
+$('ui-editor-scale').addEventListener('input', () => {
+  if (!selectedUiFrameId) return;
+  const value = Number($('ui-editor-scale').value);
+  $('ui-editor-scale-value').textContent = `${value}%`;
+  const config = uiProfileConfig().elements[selectedUiFrameId] ||= {};
+  config.scale = value / 100;
+  applyUiElementConfig(selectedUiFrameId); saveUiLayout();
+});
+$('ui-editor-font').addEventListener('input', () => {
+  if (!selectedUiFrameId) return;
+  const value = Number($('ui-editor-font').value);
+  $('ui-editor-font-value').textContent = `${value}%`;
+  const config = uiProfileConfig().elements[selectedUiFrameId] ||= {};
+  config.fontScale = value / 100;
+  applyUiElementConfig(selectedUiFrameId); saveUiLayout();
+});
+gameScreen.addEventListener('pointerdown', handleUiEditorPointerDown, true);
+document.addEventListener('pointermove', handleUiEditorPointerMove, true);
+document.addEventListener('pointerup', finishUiEditorDrag, true);
+document.addEventListener('pointercancel', finishUiEditorDrag, true);
+window.addEventListener('keydown', (event) => {
+  if (uiEditMode && event.code === 'Escape') { event.preventDefault(); closeInterfaceEditor(); }
+});
+window.addEventListener('resize', () => {
+  if (getUiProfile() !== activeUiProfile) {
+    activeUiProfile = getUiProfile();
+    if (uiEditMode) renderUiEditorElements();
+    applyAllUiLayout();
+  }
+});
 
 window.addEventListener('beforeunload', () => {
   if (realtimeSocket && realtimeSocket.readyState === WebSocket.OPEN) {
