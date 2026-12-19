@@ -597,14 +597,18 @@ function renderHud() {
   if (me.hullId === 'pigamar') {
     const missileCount = me.weaponLevel;
     const missileSpeed = Math.round(360 * (1 + .25 * (me.weaponLevel - 1)));
+    $('weapon-effect').textContent = me.weaponLevel >= 5
+      ? '5 красных звёздных ракет в залпе'
+      : `${missileCount} ракет · скорость ${missileSpeed} м/с`;
     $('weapon-cost').textContent = me.weaponLevel >= 5
-      ? 'МАКС. · 5 КРАСНЫХ ЗВЁЗДНЫХ РАКЕТ'
-      : `${180 * me.weaponLevel} кр. · ур. ${me.weaponLevel + 1} · ${missileCount} ракет · ${missileSpeed} м/с`;
+      ? 'МАКС. УРОВЕНЬ'
+      : `${180 * me.weaponLevel} кр. · следующий ур. ${me.weaponLevel + 1}`;
   } else {
     const colorNames = { 1:'ГОЛУБОЙ', 2:'ЗЕЛЁНЫЙ', 3:'ФИОЛЕТОВЫЙ', 4:'ОРАНЖЕВЫЙ', 5:'КРАСНЫЙ' };
+    $('weapon-effect').textContent = `Урон оружия · ${colorNames[me.weaponLevel]} залп`;
     $('weapon-cost').textContent = me.weaponLevel >= 5
-      ? 'МАКС. · КРАСНЫЙ ЗАЛП'
-      : `${180 * me.weaponLevel} кр. · ур. ${me.weaponLevel + 1} · ${colorNames[me.weaponLevel]} → ${colorNames[me.weaponLevel + 1]}`;
+      ? 'МАКС. УРОВЕНЬ · КРАСНЫЙ ЗАЛП'
+      : `${180 * me.weaponLevel} кр. · следующий ур. ${me.weaponLevel + 1}`;
   }
   const repairLevel = Math.max(0, Number(me.repairLevel) || 0);
   const repairBonus = repairLevel * 0.5;
@@ -616,7 +620,10 @@ function renderHud() {
     : `${100 + repairLevel * 40} кр. · ур. ${repairLevel + 1}/50 · +0,5 HP/с`;
   $('repair-cost').style.color = repairLevel >= 50 ? '#81e9bd' : '#9fe5c6';
   document.querySelector('[data-action="repair"]')?.style.setProperty('--tier-color', '#81e9bd');
-  $('engine-cost').textContent = me.engineLevel >= 5 ? 'МАКСИМУМ' : `${150 * me.engineLevel} кр. · ур. ${me.engineLevel + 1}`;
+  $('engine-effect').textContent = me.engineLevel >= 5
+    ? 'Максимальная скорость и тяга'
+    : `+ к скорости и тяге · уровень ${me.engineLevel + 1}/5`;
+  $('engine-cost').textContent = me.engineLevel >= 5 ? 'МАКС. УРОВЕНЬ' : `${150 * me.engineLevel} кр. · следующий ур. ${me.engineLevel + 1}`;
   $('death-overlay').classList.toggle('hidden', me.hp > 0);
   if (me.hp <= 0) $('respawn-text').textContent = `Восстановление через ${Math.max(1, Math.ceil(me.respawnIn / 1000))} сек.`;
   const crew = [...state.players].sort((a, b) => b.kills - a.kills || b.ore - a.ore);

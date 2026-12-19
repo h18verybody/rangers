@@ -21,7 +21,7 @@
           </div>
         </div>
         <div class="menu-header-status"><span class="live-dot"></span> СВОБОДНЫЙ КОСМОС <i>·</i> SOLO / CO-OP ДО 8 ПИЛОТОВ</div>
-        <div class="menu-version-pill">0.5.10 <span>WEBSOCKET BUILD</span></div>
+        <div class="menu-version-pill">0.5.12 <span>WEBSOCKET BUILD</span></div>
       </header>
 
       <nav class="menu-nav" aria-label="Главное меню">
@@ -70,7 +70,7 @@
         <div class="menu-ship-heading"><div class="menu-section-title"><span>АНГАР · ДОК 07</span><b>ВЫБЕРИ КОРАБЛЬ ДЛЯ ВЫЛЕТА</b></div><p>Пять корпусов · пять стилей боя</p></div>
         <div id="ship-cards" class="ship-cards" aria-label="Выбор корпуса"></div>
       </section>
-      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.10</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.12</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
     </div>
     <div id="settings-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="settings-backdrop" data-close-settings></div>
@@ -126,10 +126,10 @@
     <section id="station-panel" class="station-panel hidden">
       <div class="station-head"><div><span class="card-label">СТАНЦИЯ ОБСЛУЖИВАНИЯ</span><h2 id="station-title">ГЕЛИОС</h2></div><span class="dock-indicator">● СТЫКОВКА ДОСТУПНА</span></div>
       <div class="station-actions">
-        <button data-action="sell"><span class="action-key">1</span><img src="upgrade-sell.webp" alt="" /><span class="upgrade-copy"><b>Продать руду</b><small>12 кр. за единицу</small></span></button>
-        <button data-action="repair"><span class="action-key">2</span><img src="upgrade-repair.webp" alt="" /><span class="upgrade-copy"><b>Регенерация корпуса</b><small id="repair-rate-value">СЕЙЧАС: 0 HP/с</small><small id="repair-cost">100 кр. · ур. 1/50 · +0,5 HP/с</small></span></button>
-        <button data-action="weapon"><span class="action-key">3</span><img src="upgrade-weapon.webp" alt="" /><span class="upgrade-copy"><b>Улучшить орудия</b><small id="weapon-cost">180 кр. · ур. 2</small></span></button>
-        <button data-action="engine"><span class="action-key">4</span><img src="upgrade-engine.webp" alt="" /><span class="upgrade-copy"><b>Улучшить двигатель</b><small id="engine-cost">150 кр. · ур. 2</small></span></button>
+        <button data-action="sell" aria-label="Продать руду"><span class="action-key">1</span><img src="upgrade-sell.webp" alt="" /><span class="upgrade-copy"><b>Продать руду</b><small class="upgrade-description">Обмен руды на кредиты</small><small class="upgrade-price">12 кр. за единицу</small></span></button>
+        <button data-action="repair" aria-label="Улучшить регенерацию корпуса"><span class="action-key">2</span><img src="upgrade-repair.webp" alt="" /><span class="upgrade-copy"><b>Регенерация корпуса</b><small id="repair-rate-value" class="upgrade-description">СЕЙЧАС: 0 HP/с</small><small id="repair-cost" class="upgrade-price">100 кр. · ур. 1/50 · +0,5 HP/с</small></span></button>
+        <button data-action="weapon" aria-label="Улучшить орудия"><span class="action-key">3</span><img src="upgrade-weapon.webp" alt="" /><span class="upgrade-copy"><b>Улучшить орудия</b><small id="weapon-effect" class="upgrade-description">Урон и мощность залпа</small><small id="weapon-cost" class="upgrade-price">180 кр. · ур. 2</small></span></button>
+        <button data-action="engine" aria-label="Улучшить двигатель"><span class="action-key">4</span><img src="upgrade-engine.webp" alt="" /><span class="upgrade-copy"><b>Улучшить двигатель</b><small id="engine-effect" class="upgrade-description">Скорость и тяга</small><small id="engine-cost" class="upgrade-price">150 кр. · ур. 2</small></span></button>
       </div>
       <div class="weapon-tier-legend"><span>ЦВЕТ ВЫСТРЕЛОВ:</span><b style="--tier:#53dfff">1 · ГОЛУБОЙ</b><b style="--tier:#67f29a">2 · ЗЕЛЁНЫЙ</b><b style="--tier:#c18aff">3 · ФИОЛЕТОВЫЙ</b><b style="--tier:#ffb653">4 · ОРАНЖЕВЫЙ</b><b style="--tier:#ff3b4f">5 · КРАСНЫЙ</b></div>
       <p id="station-controls-hint" class="station-hint">Используй назначенные клавиши для покупки или действия без подтверждения. Внутри сейф-зоны оружие отключено, а пираты не могут нанести урон.</p>

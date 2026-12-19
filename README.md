@@ -2,7 +2,7 @@
 
 Самостоятельная браузерная космическая игра в духе космических RPG. Это фан-проект, вдохновлённый «Космическими рейнджерами 2», а не копия оригинальных игровых файлов или текстур.
 
-## Версия 0.5.9
+## Версия 0.5.12
 
 ### Исправление управления клавиатурой (0.5.1)
 
@@ -404,3 +404,11 @@ Actual FPS depends on the player's GPU, browser, display resolution and number o
 Fixed the blank-game crash after room entry. The 0.5.10 HUD redesign removed the `wave-tag` element, but `renderHud()` still wrote to it on every realtime update. The stale write is removed; the wave remains part of authoritative server state but is no longer written to a removed DOM node.
 
 Added `test/dom-contract.js`, which checks duplicate HTML ids, verifies every required literal `$("id")` reference in `game.js` exists in `index.html`, and explicitly guards the removed `wave-tag` regression. Run `npm test` or `npm run check`.
+
+
+## Version 0.5.12 — responsive UI
+
+- Added responsive hangar and in-game HUD layouts for desktop, tablet, portrait phones and landscape phones.
+- Station purchase panel is now compact: four 2-column action cards retain their icons, effect descriptions, levels and prices.
+- Layout respects mobile safe-area insets and reduced-motion preferences.
+- Added `test/responsive-ui.js` for purchase-card content and responsive-layout contracts.

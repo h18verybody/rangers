@@ -30,7 +30,7 @@ assert.equal(requiredRefs.includes('wave-tag'), false, 'game.js must not require
 for (const id of ['game-canvas', 'radar', 'hp-value', 'shield-value', 'boost-value',
   'ore-value', 'credits-value', 'kills-value', 'ship-level', 'hull-bonus',
   'player-count', 'crew-total', 'station-panel', 'safe-zone-status', 'ship-state',
-  'station-title', 'weapon-cost', 'repair-rate-value', 'repair-cost', 'engine-cost',
+  'station-title', 'weapon-cost', 'weapon-effect', 'repair-rate-value', 'repair-cost', 'engine-cost', 'engine-effect',
   'death-overlay', 'respawn-text', 'crew-list']) {
   assert.ok(idSet.has(id), `Required realtime HUD element missing: ${id}`);
 }
