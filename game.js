@@ -22,11 +22,13 @@ const DEFAULT_BALANCE_SETTINGS = { mobDamage: 0, mobHp: 0, reward: 0 };
 let balanceSettings = loadBalanceSettings();
 let lastChatIds = new Set();
 let lastNotice = '';
+let lastNoticeSeq = 0;
 let toastTimer = null;
 let pingTimer = null;
 let pingStartedAt = 0;
 let latestPingMs = null;
 const explosionEffects = [];
+const asteroidShatterEffects = [];
 let netErrorAt = 0;
 let lastInputSentAt = 0;
 let realtimeSocket = null;
@@ -204,6 +206,14 @@ function applyRealtimeState(fresh) {
     for (const enemy of (previous.enemies || [])) {
       if (!nextEnemyIds.has(enemy.id)) createExplosion(enemy.x, enemy.y, enemy.type === 'boss' ? 2.4 : 1, '#ff9a72');
     }
+    // Asteroid removals are sent as a versioned field update. Create a distinct
+    // rock-shard effect locally; fragments are visual-only and never enter WS traffic.
+    if (Array.isArray(fresh.asteroids)) {
+      const nextAsteroidIds = new Set(fresh.asteroids.map(asteroid => asteroid.id));
+      for (const asteroid of (previous.asteroids || [])) {
+        if (!nextAsteroidIds.has(asteroid.id)) createAsteroidShatter(asteroid);
+      }
+    }
     const nextPlayers = new Map((fresh.players || []).map(player => [player.id, player]));
     for (const player of (previous.players || [])) {
       const current = nextPlayers.get(player.id);
@@ -212,9 +222,15 @@ function applyRealtimeState(fresh) {
   }
   state = { ...fresh, asteroids: Array.isArray(fresh.asteroids) ? fresh.asteroids : (previous?.asteroids || []) };
   stateReceivedAt = performance.now();
-  if (state.me?.notice && state.me.notice !== lastNotice) {
-    lastNotice = state.me.notice;
-    showToast(state.me.notice);
+  if (state.me?.notice) {
+    const incomingNoticeSeq = Number(state.me.noticeSeq) || 0;
+    // Sequence numbers make repeated identical events visible too, and ensure
+    // a newer event replaces the current notification instead of being queued.
+    if (incomingNoticeSeq > lastNoticeSeq || (!incomingNoticeSeq && state.me.notice !== lastNotice)) {
+      lastNoticeSeq = Math.max(lastNoticeSeq, incomingNoticeSeq);
+      lastNotice = state.me.notice;
+      showToast(state.me.notice);
+    }
   }
   renderHud();
   if (Array.isArray(state.chat)) renderChat(state.chat);
@@ -264,6 +280,7 @@ function connectRealtime() {
       } else if (message.type === 'action_result') {
         if (message.ok) {
           lastNotice = message.message || '';
+          lastNoticeSeq = Math.max(lastNoticeSeq, Number(message.noticeSeq) || 0);
           showToast(message.message || 'Готово.');
           if (['weapon', 'repair', 'engine'].includes(message.action)) flashUpgrade(message.action);
         } else {
@@ -708,9 +725,12 @@ if (touchStopButton) {
 
 function showToast(message) {
   const el = $('toast');
+  if (!el) return;
+  clearTimeout(toastTimer);
+  // Latest event wins: replace text in-place while the toast is already visible.
+  // The timer is restarted on every event, so rapid events never queue behind one another.
   el.textContent = message || '';
   el.classList.add('show');
-  clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
 }
 let purchaseErrorTimer = null;
@@ -1526,6 +1546,71 @@ function createExplosion(x, y, scale = 1, color = '#ff9a72') {
   });
   explosionEffects.push({ x, y, bornAt: performance.now(), duration: 760, color, particles, scale });
 }
+function createAsteroidShatter(asteroid) {
+  if (!asteroid || !Number.isFinite(asteroid.x) || !Number.isFinite(asteroid.y)) return;
+  if (asteroidShatterEffects.length >= 32) asteroidShatterEffects.shift();
+  const baseRadius = Math.max(14, Number(asteroid.r) || 30);
+  const count = 8 + Math.floor(Math.random() * 5);
+  const shards = Array.from({ length: count }, (_, index) => {
+    const angle = Math.PI * 2 * index / count + (Math.random() - .5) * .45;
+    const speed = 42 + Math.random() * 125;
+    const size = baseRadius * (.16 + Math.random() * .22);
+    const sides = 4 + Math.floor(Math.random() * 3);
+    const points = Array.from({ length: sides }, (_, pointIndex) => {
+      const a = pointIndex / sides * Math.PI * 2;
+      const radius = size * (.62 + Math.random() * .42);
+      return { x: Math.cos(a) * radius, y: Math.sin(a) * radius };
+    });
+    return {
+      x: 0, y: 0,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      angle: Math.random() * Math.PI * 2,
+      spin: (Math.random() - .5) * 7,
+      points,
+      color: ['#59636a', '#73736e', '#8b7662', '#4b5962', '#a16b42'][Math.floor(Math.random() * 5)],
+      size
+    };
+  });
+  asteroidShatterEffects.push({ x: asteroid.x, y: asteroid.y, bornAt: performance.now(), duration: 1050, shards });
+}
+
+function drawAsteroidShatters(now, camera) {
+  for (let i = asteroidShatterEffects.length - 1; i >= 0; i--) {
+    const effect = asteroidShatterEffects[i];
+    const age = now - effect.bornAt;
+    if (age >= effect.duration) { asteroidShatterEffects.splice(i, 1); continue; }
+    const t = age / effect.duration;
+    const origin = worldToScreen(effect.x, effect.y, camera);
+    for (const shard of effect.shards) {
+      const drag = 1 - t * .38;
+      const sx = origin.x + shard.x + shard.vx * t * .72;
+      const sy = origin.y + shard.y + shard.vy * t * .72 + 34 * t * t;
+      if (sx < -80 || sy < -80 || sx > canvasW + 80 || sy > canvasH + 80) continue;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(shard.angle + shard.spin * t);
+      ctx.globalAlpha = Math.max(0, 1 - t * .92);
+      ctx.fillStyle = shard.color;
+      ctx.strokeStyle = t < .32 ? 'rgba(255,157,76,.9)' : 'rgba(26,31,35,.85)';
+      ctx.lineWidth = Math.max(.7, 1.5 * (1 - t));
+      ctx.beginPath();
+      shard.points.forEach((point, pointIndex) => {
+        const x = point.x * drag, y = point.y * drag;
+        if (pointIndex === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      // A tiny glowing fracture edge gives the debris a hot, freshly-mined look.
+      if (t < .45) {
+        ctx.globalAlpha *= (1 - t / .5);
+        ctx.strokeStyle = '#ffb46e'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(shard.points[0].x * .35, shard.points[0].y * .35); ctx.lineTo(shard.points[1].x * .55, shard.points[1].y * .55); ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+}
+
 function drawExplosions(now, camera) {
   for (let i = explosionEffects.length - 1; i >= 0; i--) {
     const effect = explosionEffects[i];
@@ -1572,6 +1657,7 @@ function draw(now) {
     drawShip(predict(p), camera, false);
   }
   drawExplosions(now, camera);
+  drawAsteroidShatters(now, camera);
   drawWorldBoundary(camera);
   // Reticle.
   ctx.strokeStyle = 'rgba(177,239,255,.82)'; ctx.lineWidth = 1;

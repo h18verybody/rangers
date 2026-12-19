@@ -1,0 +1,14 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const server = fs.readFileSync(require.resolve('../server.js'), 'utf8');
+const client = fs.readFileSync(require.resolve('../game.js'), 'utf8');
+const css = fs.readFileSync(require.resolve('../style.css'), 'utf8');
+assert.match(server, /function setNotice\(player, message\)[\s\S]*?player\.noticeSeq = \(Number\(player\.noticeSeq\) \|\| 0\) \+ 1/, 'each event gets a monotonically increasing sequence');
+assert.match(server, /noticeSeq: me\.noticeSeq \|\| 0/, 'sequence is included in player state');
+assert.match(server, /noticeSeq: player\.noticeSeq \|\| 0/, 'action result carries the sequence');
+assert.match(client, /incomingNoticeSeq > lastNoticeSeq/, 'client accepts repeated identical messages when sequence changes');
+assert.match(client, /clearTimeout\(toastTimer\)[\s\S]*?el\.textContent = message \|\| '';[\s\S]*?el\.classList\.add\('show'\)[\s\S]*?setTimeout\(\(\) => el\.classList\.remove\('show'\), 2600\)/, 'new event replaces visible text and resets visibility timer');
+assert.match(css, /\.toast\s*\{[^}]*width:min\(390px/,'notification window is enlarged');
+assert.match(css, /\.toast\s*\{[^}]*min-height:48px/,'notification has a larger minimum height');
+console.log('PASS: notifications replace immediately, repeated identical events are not deduplicated, toast is enlarged');

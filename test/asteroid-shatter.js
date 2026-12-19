@@ -1,0 +1,13 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const game = fs.readFileSync(require.resolve('../game.js'), 'utf8');
+assert.match(game, /const asteroidShatterEffects = \[\]/, 'asteroid debris has its own effect collection');
+assert.match(game, /function createAsteroidShatter\(asteroid\)/, 'destroyed asteroid creates a fragment effect');
+assert.match(game, /if \(!nextAsteroidIds\.has\(asteroid\.id\)\) createAsteroidShatter\(asteroid\)/, 'removed asteroid IDs trigger a shatter');
+assert.match(game, /const count = 8 \+ Math\.floor\(Math\.random\(\) \* 5\)/, 'asteroid breaks into 8-12 fragments');
+assert.match(game, /function drawAsteroidShatters\(now, camera\)/, 'asteroid shards have their own renderer');
+assert.match(game, /drawAsteroidShatters\(now, camera\)/, 'shards are rendered in the game frame');
+assert.match(game, /asteroidShatterEffects\.length >= 32/, 'debris effect count is capped');
+assert.match(game, /duration: 1050, shards/, 'debris has bounded lifetime');
+console.log('PASS: asteroid destruction creates bounded local rock fragments, separate from ship explosions');

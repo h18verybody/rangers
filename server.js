@@ -83,6 +83,12 @@ const roomCode = () => {
   return Array.from({ length: 5 }, () => alphabet[crypto.randomInt(alphabet.length)]).join('');
 };
 
+function setNotice(player, message) {
+  if (!player) return;
+  player.notice = String(message || '');
+  player.noticeSeq = (Number(player.noticeSeq) || 0) + 1;
+}
+
 function addChat(room, message) {
   room.chat.push(message);
   if (room.chat.length > 40) room.chat.shift();
@@ -267,6 +273,7 @@ function spawnPlayer(room, name, hullId = 'fast') {
     reverseTargetAngle: null, reverseInputWasDown: false,
     lastSeen: Date.now(), fireAt: 0, respawnAt: 0, dockedAt: null, socket: null,
     notice: room.mode === 'solo' ? 'Одиночный сектор открыт. Уничтожайте пиратов, добывайте руду и улучшайте корабль.' : 'Добро пожаловать в сектор. Держитесь вместе!',
+    noticeSeq: 1,
     score: 0
   };
   room.players.set(id, player);
@@ -305,7 +312,7 @@ function performAction(room, player, action) {
     player.ore = 0;
     player.credits += payment;
     player.score += payment;
-    player.notice = `Сдано ${amount} ед. руды: +${payment} кр.`;
+    setNotice(player, `Сдано ${amount} ед. руды: +${payment} кр.`);
     return { ok: true, message: player.notice };
   }
   if (action === 'repair') {
@@ -317,7 +324,7 @@ function performAction(room, player, action) {
     player.repairLevel = level + 1;
     const hull = SHIP_TYPES[player.hullId] || SHIP_TYPES.fast;
     const totalRate = GAME_RULES.repairRate(player, hull);
-    player.notice = `Регенерация корпуса: уровень ${player.repairLevel}/50 · ${totalRate.toFixed(2)} HP/с. Восстановление начинается через 2,6 сек. после попадания.`;
+    setNotice(player, `Регенерация корпуса: уровень ${player.repairLevel}/50 · ${totalRate.toFixed(2)} HP/с. Восстановление начинается через 2,6 сек. после попадания.`);
     return { ok: true, message: player.notice };
   }
   if (action === 'weapon' || action === 'engine') {
@@ -328,9 +335,9 @@ function performAction(room, player, action) {
     player.credits -= cost;
     player[levelKey]++;
     const label = action === 'weapon' ? 'Орудийная система' : 'Двигатель';
-    player.notice = action === 'weapon' && player.hullId === 'pigamar' && player.weaponLevel === 5
+    setNotice(player, action === 'weapon' && player.hullId === 'pigamar' && player.weaponLevel === 5
       ? 'Орудийная система: уровень 5. Запущен звёздный залп из 5 красных ракет!'
-      : `${label}: уровень ${player[levelKey]}.`;
+      : `${label}: уровень ${player[levelKey]}.`);
     return { ok: true, message: player.notice };
   }
   return { ok: false, message: 'Неизвестная команда.' };
@@ -382,7 +389,7 @@ function updateRoom(room, dt) {
         p.x = s.x + rand(-150, 150); p.y = s.y + rand(-150, 150);
         p.vx = 0; p.vy = 0; p.hp = p.maxHp; p.shield = p.maxShield; p.lastDamageAt = 0; p.boost = 100;
         p.ore = Math.floor(p.ore * 0.65);
-        p.notice = 'Корабль восстановлен на станции. Потеряно 35% груза.';
+        setNotice(p, 'Корабль восстановлен на станции. Потеряно 35% груза.');
       }
       continue;
     }
@@ -543,7 +550,7 @@ function updateRoom(room, dt) {
               const baseReward = e.type === 'raider' ? 55 : 35;
               const reward = Math.max(1, Math.round(baseReward * (1 + room.settings.reward / 100)));
               owner.kills++; owner.credits += reward; owner.score += Math.round((e.type === 'raider' ? 90 : 55) * (1 + room.settings.reward / 100));
-              owner.notice = e.type === 'boss' ? 'Босс уничтожен! База Гелиос спасена.' : `Пират уничтожен: +${reward} кр.`;
+              setNotice(owner, e.type === 'boss' ? 'Босс уничтожен! База Гелиос спасена.' : `Пират уничтожен: +${reward} кр.`);
             }
             if (room.mode === 'siege' && e.type === 'boss' && room.siege?.phase === 'boss') {
               room.siege.bossHp = 0;
@@ -553,7 +560,7 @@ function updateRoom(room, dt) {
               for (const pilot of room.players.values()) {
                 pilot.credits += bossReward;
                 pilot.score += 3000;
-                pilot.notice = `ПОБЕДА! «ПОЖИРАТЕЛЬ ГЕЛИОСА» уничтожен. Награда: ${bossReward} кр.`;
+                setNotice(pilot, `ПОБЕДА! «ПОЖИРАТЕЛЬ ГЕЛИОСА» уничтожен. Награда: ${bossReward} кр.`);
               }
               addChat(room, { id: makeId(), name: 'СИСТЕМА', text: 'ПОБЕДА! БОСС УНИЧТОЖЕН. ГЕЛИОС СОХРАНЁН!', ts: now, system: true });
             }
@@ -570,7 +577,7 @@ function updateRoom(room, dt) {
             hit = true;
             if (rock.hp <= 0) {
               const owner = room.players.get(b.owner);
-              if (owner) { owner.ore += rock.ore; owner.mined += rock.ore; owner.notice = `Добыто ${rock.ore} ед. руды.`; }
+              if (owner) { owner.ore += rock.ore; owner.mined += rock.ore; setNotice(owner, `Добыто ${rock.ore} ед. руды.`); }
               rock._dead = true;
             }
             break;
@@ -586,9 +593,9 @@ function updateRoom(room, dt) {
           const absorbed = Math.min(p.shield, b.damage);
           p.shield -= absorbed;
           p.hp -= Math.max(0, b.damage - absorbed);
-          p.notice = absorbed >= b.damage ? 'Щит поглотил попадание.' : `Попадание! Корпус: ${Math.max(0, Math.ceil(p.hp))}%`;
+          setNotice(p, absorbed >= b.damage ? 'Щит поглотил попадание.' : `Попадание! Корпус: ${Math.max(0, Math.ceil(p.hp))}%`);
           hit = true;
-          if (p.hp <= 0) { p.hp = 0; p.deaths++; p.respawnAt = now + 4200; p.notice = 'Корабль уничтожен. Автоматическое восстановление через 4 секунды.'; }
+          if (p.hp <= 0) { p.hp = 0; p.deaths++; p.respawnAt = now + 4200; setNotice(p, 'Корабль уничтожен. Автоматическое восстановление через 4 секунды.'); }
           break;
         }
       }
@@ -644,7 +651,7 @@ function publicState(room, playerId, knownChatVersion = -1, knownAsteroidVersion
   const common = getRoomSnapshot(room);
   return {
     ...common,
-    me: { id: me.id, name: me.name, notice: me.notice, docked: Boolean(nearestStation(room, me)) },
+    me: { id: me.id, name: me.name, notice: me.notice, noticeSeq: me.noticeSeq || 0, docked: Boolean(nearestStation(room, me)) },
     asteroidVersion: room.asteroidVersion,
     // Static asteroid positions are sent once, then only when the field changes.
     asteroids: knownAsteroidVersion === room.asteroidVersion ? null : common.asteroids,
@@ -829,7 +836,7 @@ wss.on('connection', (ws) => {
         return;
       }
       const result = performAction(room, player, action);
-      wsSend(ws, { type: 'action_result', action, ...result });
+      wsSend(ws, { type: 'action_result', action, ...result, noticeSeq: player.noticeSeq || 0 });
       return;
     }
 

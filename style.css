@@ -1296,12 +1296,12 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
 .lobbies-empty { color:#8ba5b8; font-size:11px; line-height:1.6; text-align:center; padding:24px 12px; }
 .ping-display { color:#78dffb; }
 .bottom-right { width:min(340px,calc(100vw - 28px)); }
-.toast { min-height:0; padding:12px 14px; border:1px solid rgba(110,203,235,.35); background:linear-gradient(100deg,rgba(4,14,26,.88),rgba(6,19,33,.78)),url('space-nebula.jpg') center 48%/cover; color:#e5f7ff; text-align:left; font-size:13px; font-weight:750; line-height:1.45; text-shadow:0 2px 6px #000; box-shadow:0 8px 26px rgba(0,0,0,.32); opacity:0; visibility:hidden; transform:translateY(6px); transition:opacity .2s,transform .2s,visibility .2s; }
+.toast { width:min(390px,calc(100vw - 28px)); min-height:48px; align-self:flex-end; padding:15px 18px; border:1px solid rgba(110,203,235,.46); background:linear-gradient(100deg,rgba(4,14,26,.9),rgba(6,19,33,.82)),url('space-nebula.jpg') center 48%/cover; color:#e5f7ff; text-align:left; font-size:14px; font-weight:800; line-height:1.5; text-shadow:0 2px 6px #000; box-shadow:0 8px 26px rgba(0,0,0,.36); opacity:0; visibility:hidden; transform:translateY(6px); transition:opacity .2s,transform .2s,visibility .2s; }
 .toast.show { opacity:1; visibility:visible; transform:translateY(0); }
 @media (max-width:560px) {
   .lobby-row { align-items:flex-start; flex-direction:column; }
   .lobby-join { width:100%; }
   .lobby-row-main { grid-template-columns:auto 1fr; }
   .lobbies-card { padding:14px; }
-  .toast { font-size:11px; padding:9px 10px; }
+  .toast { width:min(360px,calc(100vw - 20px)); min-height:42px; font-size:12px; padding:11px 12px; }
 }
