@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
+const { monitorEventLoopDelay } = require('perf_hooks');
 const { WebSocketServer, WebSocket } = require('ws');
 const SHIP_TYPES = require('./ships.js');
 const GAME_RULES = require('./game-rules.js');
@@ -22,14 +23,17 @@ const MAX_ROOMS = Math.max(1, Number.parseInt(process.env.MAX_ROOMS || '32', 10)
 const MAX_ROOM_BULLETS = Math.max(128, Number.parseInt(process.env.MAX_ROOM_BULLETS || '384', 10) || 384);
 const MAX_BODY_BYTES = 8 * 1024;
 const MAX_WS_MESSAGE_BYTES = 8 * 1024;
-const WS_STATE_INTERVAL_MS = 80; // Keep the previous ~12.5 Hz snapshot cadence.
+const WS_STATE_INTERVAL_MS = 80; // 12.5 Hz authoritative snapshots; inputs are coalesced at the same cadence.
 const WS_HELLO_TIMEOUT_MS = 8000;
 const WS_MAX_BUFFERED_BYTES = 512 * 1024;
+const WS_STATE_SKIP_BUFFERED_BYTES = 96 * 1024;
 const PLAYER_IDLE_MS = 45000;
 const EMPTY_ROOM_TTL_MS = 120000;
 const SAFE_ZONE = { x: 1600, y: 1200, radius: 520, baseRadius: 260 };
 const TICK_MS = 1000 / 30;
 const rooms = new Map();
+const eventLoopMonitor = monitorEventLoopDelay({ resolution: 20 });
+eventLoopMonitor.enable();
 const wsClients = new Set();
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -111,6 +115,8 @@ function createRoom(code, mode = 'coop', settings = defaultSettings()) {
   const room = {
     code,
     mode: siege ? 'siege' : (solo ? 'solo' : 'coop'),
+    privateLobby: settings?.privateLobby === true,
+    asteroidVersion: 1,
     settings: sanitizeSettings(settings),
     // The siege mode intentionally disables the invulnerable safe zone so
     // combat can happen around the station that players are defending.
@@ -591,7 +597,9 @@ function updateRoom(room, dt) {
   }
   room.bullets = aliveBullets;
   room.enemies = room.enemies.filter(e => e.hp > 0);
+  const asteroidCountBefore = room.asteroids.length;
   room.asteroids = room.asteroids.filter(a => !a._dead);
+  if (room.asteroids.length !== asteroidCountBefore) room.asteroidVersion++;
   if (room.mode === 'siege' && room.siege && room.siege.baseHp <= 0 && !room.siege.outcome) {
     room.siege.baseHp = 0;
     room.siege.phase = 'defeat';
@@ -630,13 +638,16 @@ function getRoomSnapshot(room) {
   return room.snapshotCache;
 }
 
-function publicState(room, playerId, knownChatVersion = -1) {
+function publicState(room, playerId, knownChatVersion = -1, knownAsteroidVersion = -1) {
   const me = room.players.get(playerId);
   if (!me) return null;
   const common = getRoomSnapshot(room);
   return {
     ...common,
     me: { id: me.id, name: me.name, notice: me.notice, docked: Boolean(nearestStation(room, me)) },
+    asteroidVersion: room.asteroidVersion,
+    // Static asteroid positions are sent once, then only when the field changes.
+    asteroids: knownAsteroidVersion === room.asteroidVersion ? null : common.asteroids,
     chatVersion: room.chatVersion,
     // null means no new chat; the browser keeps its existing transcript.
     chat: knownChatVersion === room.chatVersion ? null : room.chat.slice(-30)
@@ -682,17 +693,23 @@ function detachSocketPlayer(ws, announce = true) {
 }
 
 function sendSocketState(ws) {
+  // Never queue stale world snapshots behind a slow connection: the next tick
+  // will deliver a fresher state once the browser drains its receive buffer.
+  if (!ws || ws.bufferedAmount > WS_STATE_SKIP_BUFFERED_BYTES) return;
   if (!ws.room || !ws.player || ws.readyState !== WebSocket.OPEN) return;
   if (ws.room.players.get(ws.player.id) !== ws.player) {
     ws.close(4004, 'Pilot no longer exists');
     return;
   }
-  const state = publicState(ws.room, ws.player.id, ws.chatVersion);
+  const state = publicState(ws.room, ws.player.id, ws.chatVersion, ws.asteroidVersion);
   if (!state) {
     ws.close(4004, 'Pilot no longer exists');
     return;
   }
-  if (wsSend(ws, { type: 'state', state })) ws.chatVersion = state.chatVersion;
+  if (wsSend(ws, { type: 'state', state })) {
+    ws.chatVersion = state.chatVersion;
+    ws.asteroidVersion = state.asteroidVersion;
+  }
 }
 
 const wss = new WebSocketServer({
@@ -720,6 +737,7 @@ wss.on('connection', (ws) => {
   ws.isAlive = true;
   ws.authenticated = false;
   ws.chatVersion = -1;
+  ws.asteroidVersion = -1;
   ws.room = null;
   ws.player = null;
   wsClients.add(ws);
@@ -780,6 +798,11 @@ wss.on('connection', (ws) => {
       return;
     }
     player.lastSeen = Date.now();
+
+    if (message.type === 'ping') {
+      wsSend(ws, { type: 'pong', nonce: Number.isFinite(message.nonce) ? message.nonce : 0, serverTime: Date.now() });
+      return;
+    }
 
     if (message.type === 'input') {
       const input = message.input;
@@ -910,7 +933,16 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname.startsWith('/api/')) {
     try {
-      if (req.method === 'GET' && url.pathname === '/api/health') return sendJson(res, 200, { ok: true, rooms: rooms.size, websocketClients: wsClients.size });
+      if (req.method === 'GET' && url.pathname === '/api/health') return sendJson(res, 200, { ok: true, rooms: rooms.size, websocketClients: wsClients.size, eventLoopP95Ms: Number((eventLoopMonitor.percentile(95) / 1e6).toFixed(1)), eventLoopMeanMs: Number((eventLoopMonitor.mean / 1e6).toFixed(1)) });
+      if (req.method === 'GET' && url.pathname === '/api/lobbies') {
+        const lobbies = [];
+        for (const room of rooms.values()) {
+          if (room.privateLobby || room.mode === 'solo' || room.players.size >= room.maxPlayers) continue;
+          lobbies.push({ code: room.code, mode: room.mode, players: room.players.size, maxPlayers: room.maxPlayers, started: room.started, wave: room.mode === 'siege' ? room.siege?.wave || 0 : room.wave, createdAt: room.createdAt });
+        }
+        lobbies.sort((a, b) => Number(a.started) - Number(b.started) || b.players - a.players || a.createdAt - b.createdAt);
+        return sendJson(res, 200, { lobbies, serverTime: Date.now() });
+      }
       if (req.method === 'POST' && url.pathname === '/api/join') {
         const data = await readJson(req);
         if (!data || typeof data !== 'object' || Array.isArray(data)) {
@@ -921,7 +953,7 @@ const server = http.createServer(async (req, res) => {
         if (!wanted) {
           if (rooms.size >= MAX_ROOMS) return sendJson(res, 503, { error: 'Сервер достиг лимита активных комнат. Попробуйте позже.' });
           let code; do { code = roomCode(); } while (rooms.has(code));
-          room = createRoom(code, ['solo', 'siege'].includes(data.mode) ? data.mode : 'coop', data.settings); rooms.set(code, room);
+          room = createRoom(code, ['solo', 'siege'].includes(data.mode) ? data.mode : 'coop', { ...(data.settings || {}), privateLobby: data.privateLobby === true }); rooms.set(code, room);
         } else {
           room = rooms.get(wanted);
           if (!room) return sendJson(res, 404, { error: 'Комната не найдена. Проверьте код или создайте новую.' });
@@ -1043,6 +1075,7 @@ function shutdown(signal) {
   clearInterval(tickTimer);
   clearInterval(wsStateTimer);
   clearInterval(wsHeartbeatTimer);
+  eventLoopMonitor.disable();
   for (const ws of wss.clients) ws.close(1001, 'Server shutting down');
   server.close(() => process.exit(0));
   server.closeIdleConnections?.();

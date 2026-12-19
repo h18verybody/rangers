@@ -1,0 +1,28 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const js = fs.readFileSync(path.join(root, 'game.js'), 'utf8');
+const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+
+assert.match(html, /id="open-mode-select"/, 'Кнопка выбора режима отсутствует');
+assert.ok(html.indexOf('id="solo-button"') < html.indexOf('id="open-mode-select"'), 'Кнопка режимов должна идти после одиночной игры');
+assert.match(html, /id="mode-select-modal"/, 'Окно режимов отсутствует');
+assert.match(html, /ОСАДА ГЕЛИОС/, 'Название режима отсутствует');
+assert.match(html, /id="start-siege-button"/, 'Кнопка запуска осады отсутствует');
+assert.match(html, /id="siege-status"/, 'HUD осады отсутствует');
+assert.doesNotMatch(html, /class="menu-ship-profile"/, 'Старый профиль корпуса должен быть удалён');
+assert.match(js, /base-helios-059\.webp/, 'Новая база должна быть подключена в рендере');
+const baseAsset = fs.readFileSync(path.join(root, 'base-helios-059.webp'));
+assert.equal(baseAsset.toString('ascii', 0, 4), 'RIFF');
+assert.equal(baseAsset.toString('ascii', 8, 12), 'WEBP');
+assert.ok(baseAsset.length > 200000, 'Текстура базы должна быть полноразмерной');
+assert.match(js, /enterGame\('siege'\)/, 'Клиент не запускает режим siege');
+assert.match(js, /state\.siege/, 'Клиент не отображает данные осады');
+assert.match(server, /mode === 'siege'/, 'Сервер не обрабатывает режим siege');
+assert.match(server, /phase = 'boss'/, 'Серверная логика босса отсутствует');
+assert.match(server, /baseHp/, 'Сервер не отслеживает здоровье базы');
+assert.match(server, /SIEGE_RULES\.TOTAL_SIEGE_WAVES/, 'Сервер не использует лимит 15 волн');
+console.log('OK: siege mode UI/server integration contract');

@@ -1,0 +1,11 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const server = fs.readFileSync(require.resolve('../server.js'), 'utf8');
+const client = fs.readFileSync(require.resolve('../game.js'), 'utf8');
+assert.match(server, /knownAsteroidVersion === room\.asteroidVersion \? null : common\.asteroids/, 'unchanged asteroid field should be omitted from repeated snapshots');
+assert.match(server, /WS_STATE_SKIP_BUFFERED_BYTES = 96 \* 1024/, 'stale snapshots should be skipped for congested clients');
+assert.match(server, /message\.type === 'ping'/, 'server should answer application RTT probes');
+assert.match(client, /message\.type === 'pong'/, 'client should measure application RTT');
+assert.match(client, /asteroids: Array\.isArray\(fresh\.asteroids\) \? fresh\.asteroids : \(previous\?\.asteroids \|\| \[\]\)/, 'client should reuse unchanged asteroid field');
+console.log('PASS: delta static-world snapshots, bounded send queues and application RTT probe');

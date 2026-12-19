@@ -1275,3 +1275,33 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
 }
 @media (max-width:520px) { .touch-stop-button { width:48px; height:48px; right:calc(14px + var(--safe-right)); bottom:calc(104px + var(--safe-bottom)); font-size:7px; } }
 @media (max-width:360px) { .touch-stop-button { width:44px; height:44px; right:calc(10px + var(--safe-right)); } }
+
+/* 0.5.19 — public lobby browser and clearer reward notifications. */
+.private-lobby-option { display:flex !important; align-items:center; gap:10px; padding:9px 10px; margin:0 0 12px !important; border:1px solid rgba(112,177,208,.2); background:rgba(5,16,28,.58); cursor:pointer; }
+.private-lobby-option input { width:16px !important; height:16px !important; margin:0 !important; accent-color:#65dfff; flex:none; }
+.private-lobby-option span { display:flex; flex-direction:column; gap:3px; }
+.private-lobby-option b { color:#dcebf4; font-size:10px; }
+.private-lobby-option small { color:#7895aa; font-size:8px; font-weight:400; }
+.menu-lobbies-button { margin-top:7px; }
+.lobbies-card { width:min(620px,calc(100vw - 28px)); max-height:min(78vh,720px); overflow:auto; }
+.lobbies-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; color:#80a1b7; font:9px ui-monospace,monospace; letter-spacing:.1em; margin:4px 0 12px; }
+.lobbies-toolbar .secondary-button { margin:0; padding:0 14px; }
+.lobbies-list { display:flex; flex-direction:column; gap:8px; max-height:52vh; overflow:auto; }
+.lobby-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px; border:1px solid rgba(115,177,207,.2); background:linear-gradient(110deg,rgba(13,37,56,.9),rgba(5,17,29,.9)); }
+.lobby-row-main { min-width:0; display:grid; grid-template-columns:auto 1fr; gap:4px 10px; align-items:center; }
+.lobby-row-main>b { grid-row:span 2; color:#8ce7ff; font:800 18px ui-monospace,monospace; letter-spacing:.12em; }
+.lobby-row-main>span { color:#e1f1f8; font-size:10px; font-weight:800; }
+.lobby-row-main>small { color:#7796aa; font:8px ui-monospace,monospace; }
+.lobby-join { flex:none; height:38px; padding:0 12px; font-size:8px; }
+.lobbies-empty { color:#8ba5b8; font-size:11px; line-height:1.6; text-align:center; padding:24px 12px; }
+.ping-display { color:#78dffb; }
+.bottom-right { width:min(340px,calc(100vw - 28px)); }
+.toast { min-height:0; padding:12px 14px; border:1px solid rgba(110,203,235,.35); background:linear-gradient(100deg,rgba(4,14,26,.88),rgba(6,19,33,.78)),url('space-nebula.jpg') center 48%/cover; color:#e5f7ff; text-align:left; font-size:13px; font-weight:750; line-height:1.45; text-shadow:0 2px 6px #000; box-shadow:0 8px 26px rgba(0,0,0,.32); opacity:0; visibility:hidden; transform:translateY(6px); transition:opacity .2s,transform .2s,visibility .2s; }
+.toast.show { opacity:1; visibility:visible; transform:translateY(0); }
+@media (max-width:560px) {
+  .lobby-row { align-items:flex-start; flex-direction:column; }
+  .lobby-join { width:100%; }
+  .lobby-row-main { grid-template-columns:auto 1fr; }
+  .lobbies-card { padding:14px; }
+  .toast { font-size:11px; padding:9px 10px; }
+}

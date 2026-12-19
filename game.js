@@ -23,6 +23,10 @@ let balanceSettings = loadBalanceSettings();
 let lastChatIds = new Set();
 let lastNotice = '';
 let toastTimer = null;
+let pingTimer = null;
+let pingStartedAt = 0;
+let latestPingMs = null;
+const explosionEffects = [];
 let netErrorAt = 0;
 let lastInputSentAt = 0;
 let realtimeSocket = null;
@@ -189,14 +193,24 @@ function flashUpgrade(action) {
 
 function applyRealtimeState(fresh) {
   if (!fresh || !Array.isArray(fresh.players)) return;
+  const previous = state;
   lastState = state;
   previousEntityCache.clear();
-  if (state) {
+  if (previous) {
     for (const group of ['players', 'enemies', 'bullets', 'asteroids']) {
-      for (const entity of (state[group] || [])) previousEntityCache.set(entity.id, entity);
+      for (const entity of (previous[group] || [])) previousEntityCache.set(entity.id, entity);
+    }
+    const nextEnemyIds = new Set((fresh.enemies || []).map(entity => entity.id));
+    for (const enemy of (previous.enemies || [])) {
+      if (!nextEnemyIds.has(enemy.id)) createExplosion(enemy.x, enemy.y, enemy.type === 'boss' ? 2.4 : 1, '#ff9a72');
+    }
+    const nextPlayers = new Map((fresh.players || []).map(player => [player.id, player]));
+    for (const player of (previous.players || [])) {
+      const current = nextPlayers.get(player.id);
+      if (current && player.hp > 0 && current.hp <= 0) createExplosion(player.x, player.y, 1.25, player.color || '#70dfff');
     }
   }
-  state = fresh;
+  state = { ...fresh, asteroids: Array.isArray(fresh.asteroids) ? fresh.asteroids : (previous?.asteroids || []) };
   stateReceivedAt = performance.now();
   if (state.me?.notice && state.me.notice !== lastNotice) {
     lastNotice = state.me.notice;
@@ -221,6 +235,12 @@ function connectRealtime() {
 
     ws.addEventListener('open', () => {
       ws.send(JSON.stringify({ type: 'hello', room: session.room, player: session.player }));
+      if (pingTimer) clearInterval(pingTimer);
+      pingTimer = setInterval(() => {
+        if (ws.readyState !== WebSocket.OPEN || pingStartedAt) return;
+        pingStartedAt = performance.now();
+        ws.send(JSON.stringify({ type: 'ping', nonce: pingStartedAt }));
+      }, 5000);
     });
     ws.addEventListener('message', (event) => {
       let message;
@@ -233,6 +253,13 @@ function connectRealtime() {
           settled = true;
           clearTimeout(timeout);
           resolve();
+        }
+      } else if (message.type === 'pong') {
+        if (message.nonce === pingStartedAt && pingStartedAt) {
+          latestPingMs = Math.max(0, performance.now() - pingStartedAt);
+          const pingLabel = $('ping-display');
+          if (pingLabel) pingLabel.textContent = `${Math.round(latestPingMs)} MS`;
+          pingStartedAt = 0;
         }
       } else if (message.type === 'action_result') {
         if (message.ok) {
@@ -265,6 +292,7 @@ function connectRealtime() {
       } else if (!intentionalDisconnect && session) {
         showToast('Потеряно соединение с сервером. Перезагрузите страницу для повторного входа.');
       }
+      if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
     });
   });
 }
@@ -415,7 +443,8 @@ async function enterGame(mode) {
       room: solo ? '' : $('room-code').value.trim(),
       mode,
       hull: selectedHull,
-      settings: balanceSettings
+      settings: balanceSettings,
+      privateLobby: !solo && !$('room-code').value.trim() && $('private-lobby').checked
     });
     if (siege && result.mode !== 'siege') {
       throw new Error('Указанный код комнаты относится к другому режиму. Введите код «Осады Гелиоса».');
@@ -478,6 +507,42 @@ modeSelectModal.addEventListener('click', (event) => {
 $('start-siege-button').addEventListener('click', async () => {
   await enterGame('siege');
   if (session?.mode === 'siege') modeSelectModal.classList.add('hidden');
+});
+const lobbiesModal = $('lobbies-modal');
+async function refreshLobbies() {
+  const list = $('lobbies-list');
+  const count = $('lobbies-count');
+  list.innerHTML = '<p class="lobbies-empty">Сканирование доступных секторов…</p>';
+  try {
+    const response = await fetch('/api/lobbies', { cache: 'no-store' });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Ошибка получения списка.');
+    const lobbies = Array.isArray(result.lobbies) ? result.lobbies : [];
+    count.textContent = `ДОСТУПНО: ${lobbies.length}`;
+    if (!lobbies.length) { list.innerHTML = '<p class="lobbies-empty">Сейчас нет открытых комнат. Создай собственный сектор!</p>'; return; }
+    list.innerHTML = lobbies.map(room => {
+      const modeLabel = room.mode === 'siege' ? 'ОСАДА ГЕЛИОСА' : 'СВОБОДНЫЙ СЕКТОР';
+      const status = room.started ? 'В ИГРЕ' : 'ОЖИДАЕТ ПИЛОТОВ';
+      const wave = room.mode === 'siege' ? `<small>ВОЛНА ${room.wave}/15</small>` : '';
+      return `<article class="lobby-row"><div class="lobby-row-main"><b>${room.code}</b><span>${modeLabel}</span><small>${room.players}/${room.maxPlayers} ПИЛОТОВ · ${status}</small>${wave}</div><button type="button" class="primary-button lobby-join" data-room="${room.code}" data-mode="${room.mode}">ПОДКЛЮЧИТЬСЯ ↗</button></article>`;
+    }).join('');
+  } catch (error) {
+    count.textContent = 'НЕТ СВЯЗИ';
+    list.textContent = error.message || 'Не удалось получить список комнат.';
+    list.classList.add('lobbies-empty');
+  }
+}
+$('open-lobbies').addEventListener('click', () => { lobbiesModal.classList.remove('hidden'); refreshLobbies(); });
+$('close-lobbies').addEventListener('click', () => lobbiesModal.classList.add('hidden'));
+$('refresh-lobbies').addEventListener('click', refreshLobbies);
+lobbiesModal.addEventListener('click', event => {
+  if (event.target.matches('[data-close-lobbies]')) lobbiesModal.classList.add('hidden');
+  const button = event.target.closest('[data-room][data-mode]');
+  if (!button) return;
+  $('room-code').value = button.dataset.room;
+  $('private-lobby').checked = false;
+  lobbiesModal.classList.add('hidden');
+  enterGame(button.dataset.mode);
 });
 $('copy-room').addEventListener('click', async () => {
   if (!session) return;
@@ -1450,6 +1515,42 @@ function drawRadar(now) {
   for (const p of state.players) { const x = p.x / state.world.width * w, y = p.y / state.world.height * h; rctx.fillStyle = p.id === session?.player ? '#8aefff' : p.color; rctx.beginPath(); rctx.arc(x, y, p.id === session?.player ? 3.6 : 2.8, 0, Math.PI * 2); rctx.fill(); }
 }
 
+
+function createExplosion(x, y, scale = 1, color = '#ff9a72') {
+  if (explosionEffects.length >= 24) explosionEffects.shift();
+  const count = Math.round(22 * Math.min(2.4, scale));
+  const particles = Array.from({ length: count }, (_, index) => {
+    const angle = Math.PI * 2 * index / count + (Math.random() - .5) * .28;
+    const speed = (70 + Math.random() * 210) * Math.min(1.7, scale);
+    return { angle, speed, size: 1.5 + Math.random() * 3.8, delay: Math.random() * 90 };
+  });
+  explosionEffects.push({ x, y, bornAt: performance.now(), duration: 760, color, particles, scale });
+}
+function drawExplosions(now, camera) {
+  for (let i = explosionEffects.length - 1; i >= 0; i--) {
+    const effect = explosionEffects[i];
+    const age = now - effect.bornAt;
+    if (age >= effect.duration) { explosionEffects.splice(i, 1); continue; }
+    const origin = worldToScreen(effect.x, effect.y, camera);
+    const progress = age / effect.duration;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - progress);
+    ctx.strokeStyle = effect.color;
+    ctx.lineWidth = Math.max(1, 4 * (1 - progress));
+    ctx.beginPath(); ctx.arc(origin.x, origin.y, (8 + progress * 34) * effect.scale, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#fff2d6';
+    ctx.beginPath(); ctx.arc(origin.x, origin.y, Math.max(1, 7 * (1 - progress) * effect.scale), 0, Math.PI * 2); ctx.fill();
+    for (const particle of effect.particles) {
+      const t = Math.max(0, Math.min(1, (age - particle.delay) / (effect.duration - particle.delay)));
+      const distance = particle.speed * t;
+      ctx.globalAlpha = Math.max(0, 1 - t);
+      ctx.fillStyle = t < .35 ? '#fff0bd' : effect.color;
+      ctx.beginPath(); ctx.arc(origin.x + Math.cos(particle.angle) * distance, origin.y + Math.sin(particle.angle) * distance, particle.size * (1 - t * .55), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
 function draw(now) {
   if (!state || !session) return;
   const me = selfPlayer();
@@ -1470,6 +1571,7 @@ function draw(now) {
     if (p.hp <= 0) continue;
     drawShip(predict(p), camera, false);
   }
+  drawExplosions(now, camera);
   drawWorldBoundary(camera);
   // Reticle.
   ctx.strokeStyle = 'rgba(177,239,255,.82)'; ctx.lineWidth = 1;

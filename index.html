@@ -53,7 +53,9 @@
           <input id="pilot-name" maxlength="18" placeholder="Например, Космокот" autocomplete="nickname" />
           <label for="room-code">Код комнаты <small>— пусто: создать новую</small></label>
           <input id="room-code" maxlength="5" placeholder="НАПРИМЕР: K7Q2M" autocomplete="off" />
+          <label class="private-lobby-option" for="private-lobby"><input id="private-lobby" type="checkbox" /><span><b>Приватное лобби</b><small>Не показывать комнату в общем списке</small></span></label>
           <button id="join-button" class="menu-connect-button" type="submit">Создать / подключиться <span>↗</span></button>
+          <button id="open-lobbies" class="menu-nav-button menu-lobbies-button" type="button"><i>☷</i><span>Список лобби</span><b>›</b></button>
           <button id="solo-button" class="menu-nav-button menu-nav-primary menu-solo-secondary" type="button"><i>▶</i><span>Начать одиночную игру</span><b>↗</b></button>
           <button id="open-mode-select" class="menu-nav-button menu-modes-button" type="button"><i>◈</i><span>Режимы игры</span><b>›</b></button>
           <p class="menu-form-hint">Оставь код пустым, чтобы создать кооперативный сектор, или введи код друга.</p>
@@ -65,7 +67,15 @@
         <div class="menu-ship-heading"><div class="menu-section-title"><span>АНГАР · ДОК 07</span><b>ВЫБЕРИ КОРАБЛЬ ДЛЯ ВЫЛЕТА</b></div><p>Пять корпусов · пять стилей боя</p></div>
         <div id="ship-cards" class="ship-cards" aria-label="Выбор корпуса"></div>
       </section>
-      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.18</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.19</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+    </div>
+    <div id="lobbies-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="lobbies-title">
+      <div class="settings-backdrop" data-close-lobbies></div>
+      <section class="settings-card lobbies-card">
+        <header class="settings-card-header"><div><span class="eyebrow">СЕТЕВОЙ СЕКТОР</span><h2 id="lobbies-title">СПИСОК ЛОББИ</h2></div><button id="close-lobbies" class="settings-close" type="button" aria-label="Закрыть">×</button></header>
+        <div class="lobbies-toolbar"><span id="lobbies-count">Поиск доступных комнат…</span><button id="refresh-lobbies" class="secondary-button" type="button">Обновить ↻</button></div>
+        <div id="lobbies-list" class="lobbies-list" aria-live="polite"><p class="lobbies-empty">Загрузка списка комнат…</p></div>
+      </section>
     </div>
     <div id="mode-select-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="mode-select-title">
       <div class="settings-backdrop" data-close-modes></div>
@@ -133,7 +143,7 @@
     <div class="top-bar">
       <div class="game-brand"><span class="mini-mark">✦</span><span>ПРЕДЕЛ <i>/ рейнджеры</i></span></div>
       <div class="sector-pill"><span class="live-dot"></span><span id="sector-name">СЕКТОР</span><b id="room-code-display">-----</b><button id="copy-room" title="Скопировать код комнаты">⧉</button></div>
-      <div class="top-actions"><span id="fps-display" class="fps-display">60 FPS</span><span id="player-count">1 / 8 ПИЛОТОВ</span><button id="leave-button" class="ghost-button">Покинуть сектор ↗</button></div>
+      <div class="top-actions"><span id="fps-display" class="fps-display">60 FPS</span><span id="ping-display" class="ping-display">— MS</span><span id="player-count">1 / 8 ПИЛОТОВ</span><button id="leave-button" class="ghost-button">Покинуть сектор ↗</button></div>
     </div>
 
     <section id="siege-status" class="siege-status hidden" aria-live="polite" aria-label="Статус обороны Гелиоса">

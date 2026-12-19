@@ -1,0 +1,11 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const game = fs.readFileSync(require.resolve('../game.js'), 'utf8');
+assert.match(game, /function createExplosion\(/);
+assert.match(game, /function drawExplosions\(/);
+assert.match(game, /if \(!nextEnemyIds\.has\(enemy\.id\)\) createExplosion/);
+assert.match(game, /player\.hp > 0 && current\.hp <= 0\) createExplosion/);
+assert.match(game, /drawExplosions\(now, camera\)/);
+assert.match(game, /explosionEffects\.length >= 24/, 'effects should be capped to avoid unbounded work');
+console.log('PASS: enemy and allied ship destruction triggers capped local explosion effects');
