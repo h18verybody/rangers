@@ -298,10 +298,6 @@ function updateSelectedHull() {
   const ship = SHIPS[selectedHull] || SHIPS.fast;
   const imageSrc = SHIP_ASSETS[selectedHull] || SHIP_ASSETS.fast;
   $('menu-ship-preview').src = imageSrc;
-  $('menu-selected-ship-img').src = imageSrc;
-  $('menu-ship-name').textContent = ship.className;
-  $('menu-ship-bonus').textContent = ship.bonus;
-  $('menu-ship-description').textContent = ship.description;
   document.querySelectorAll('.ship-card').forEach((card) => {
     const active = card.dataset.hull === selectedHull;
     card.classList.toggle('selected', active);
@@ -403,28 +399,33 @@ $('room-code').addEventListener('input', (e) => { e.target.value = e.target.valu
 
 async function enterGame(mode) {
   const solo = mode === 'solo';
-  const button = $(solo ? 'solo-button' : 'join-button');
-  const error = $('join-error');
+  const siege = mode === 'siege';
+  const button = $(solo ? 'solo-button' : (siege ? 'start-siege-button' : 'join-button'));
+  const error = siege ? $('mode-select-error') : $('join-error');
   const otherButton = $(solo ? 'join-button' : 'solo-button');
   error.textContent = '';
   button.disabled = true;
   otherButton.disabled = true;
-  button.textContent = solo ? 'ЗАПУСК СОЛО-СЕКТОРА…' : 'СВЯЗЬ С СЕКТОРОМ…';
+  button.textContent = solo ? 'ЗАПУСК СОЛО-СЕКТОРА…' : (siege ? 'ПОДГОТОВКА ОСАДЫ…' : 'СВЯЗЬ С СЕКТОРОМ…');
   try {
     const result = await api('/api/join', {
       name: $('pilot-name').value.trim(),
       room: solo ? '' : $('room-code').value.trim(),
-      mode: solo ? 'solo' : 'coop',
+      mode,
       hull: selectedHull,
       settings: balanceSettings
     });
+    if (siege && result.mode !== 'siege') {
+      throw new Error('Указанный код комнаты относится к другому режиму. Введите код «Осады Гелиоса».');
+    }
     session = { room: result.room, player: result.playerId, name: result.playerName, mode: result.mode || mode, hull: result.hullId || selectedHull };
     $('room-code-display').textContent = solo ? 'SOLO' : result.room;
-    $('sector-name').textContent = solo ? 'ОДИНОЧНЫЙ СЕКТОР' : 'СЕКТОР';
+    $('sector-name').textContent = siege ? 'ОСАДА ГЕЛИОСА' : (solo ? 'ОДИНОЧНЫЙ СЕКТОР' : 'СЕКТОР');
     $('hud-name').textContent = result.playerName;
     $('copy-room').classList.toggle('hidden', solo);
     $('game-screen').classList.toggle('solo-mode', solo);
-    $('crew-label').textContent = solo ? 'ПИЛОТ' : 'ЭКИПАЖ';
+    $('game-screen').classList.toggle('siege-mode', siege);
+    $('crew-label').textContent = solo ? 'ПИЛОТ' : (siege ? 'ОБОРОНА' : 'ЭКИПАЖ');
     joinScreen.classList.add('hidden');
     gameScreen.classList.remove('hidden');
     state = null;
@@ -438,7 +439,7 @@ async function enterGame(mode) {
     await connectRealtime();
     renderChat(state?.chat || []);
     renderHud();
-    showToast(solo ? 'Одиночный сектор открыт. Удачной охоты!' : `Вы вошли в сектор ${session.room}.`);
+    showToast(siege ? 'Осада Гелиоса началась. Защитите базу!' : (solo ? 'Одиночный сектор открыт. Удачной охоты!' : `Вы вошли в сектор ${session.room}.`));
     lastFrameAt = 0;
     fpsWindowAt = performance.now();
     requestAnimationFrame(frame);
@@ -448,7 +449,7 @@ async function enterGame(mode) {
     state = null;
     lastState = null;
     gameScreen.classList.add('hidden');
-    gameScreen.classList.remove('solo-mode');
+    gameScreen.classList.remove('solo-mode', 'siege-mode');
     joinScreen.classList.remove('hidden');
     $('copy-room').classList.remove('hidden');
     error.textContent = err.message;
@@ -456,7 +457,8 @@ async function enterGame(mode) {
     button.disabled = false;
     otherButton.disabled = false;
     $('solo-button').innerHTML = 'Начать одиночную игру <span>↗</span>';
-    $('join-button').textContent = 'Войти в кооператив';
+    $('join-button').textContent = 'Создать / подключиться <span>↗</span>';
+    if (siege) $('start-siege-button').textContent = 'Начать «Осаду Гелиоса» ↗';
   }
 }
 
@@ -465,6 +467,16 @@ $('join-form').addEventListener('submit', (e) => {
   enterGame('coop');
 });
 $('solo-button').addEventListener('click', () => enterGame('solo'));
+const modeSelectModal = $('mode-select-modal');
+$('open-mode-select').addEventListener('click', () => modeSelectModal.classList.remove('hidden'));
+$('close-mode-select').addEventListener('click', () => modeSelectModal.classList.add('hidden'));
+modeSelectModal.addEventListener('click', (event) => {
+  if (event.target.matches('[data-close-modes]')) modeSelectModal.classList.add('hidden');
+});
+$('start-siege-button').addEventListener('click', async () => {
+  await enterGame('siege');
+  if (session?.mode === 'siege') modeSelectModal.classList.add('hidden');
+});
 $('copy-room').addEventListener('click', async () => {
   if (!session) return;
   try { await navigator.clipboard.writeText(session.room); showToast('Код комнаты скопирован.'); }
@@ -476,7 +488,7 @@ $('leave-button').addEventListener('click', () => {
   sendRealtime({ type: 'leave' });
   if (realtimeSocket) { realtimeSocket.close(1000, 'Player left'); realtimeSocket = null; }
   session = null; state = null; lastState = null; previousEntityCache.clear(); keys = Object.create(null);
-  gameScreen.classList.add('hidden'); gameScreen.classList.remove('solo-mode');
+  gameScreen.classList.add('hidden'); gameScreen.classList.remove('solo-mode', 'siege-mode');
   $('copy-room').classList.remove('hidden');
   joinScreen.classList.remove('hidden');
 });
@@ -687,14 +699,36 @@ function renderHud() {
   $('hull-bonus').textContent = `БОНУС: ${ship.bonus.toUpperCase()}`;
   $('player-count').textContent = session.mode === 'solo' ? 'ОДИНОЧНЫЙ РЕЖИМ' : `${state.playerCount} / 8 ПИЛОТОВ`;
   $('crew-total').textContent = String(state.playerCount).padStart(2, '0');
+  const siege = state.siege;
+  const siegePanel = $('siege-status');
+  siegePanel.classList.toggle('hidden', !siege);
+  if (siege) {
+    const phases = {
+      countdown: 'ПОДГОТОВКА К ОБОРОНЕ',
+      intermission: 'ПЕРЕДЫШКА МЕЖДУ ВОЛНАМИ',
+      wave: `АТАКА · ОСТАЛОСЬ ВРАГОВ: ${siege.spawnRemaining}`,
+      'boss-countdown': '15 ВОЛН ОТБИТЫ · ПРИБЛИЖАЕТСЯ БОСС',
+      boss: 'БОСС АТАКУЕТ БАЗУ',
+      victory: 'ПОБЕДА · ГЕЛИОС СОХРАНЁН',
+      defeat: 'ПОРАЖЕНИЕ · БАЗА УНИЧТОЖЕНА'
+    };
+    $('siege-phase-label').textContent = 'ОСАДА ГЕЛИОСА';
+    $('siege-wave-label').textContent = siege.phase === 'boss' || siege.phase === 'victory' ? 'ФИНАЛЬНЫЙ БОСС' : `ВОЛНА ${siege.wave} / ${siege.totalWaves}`;
+    $('siege-message').textContent = phases[siege.phase] || 'ЗАЩИТИТЕ ЦЕНТРАЛЬНУЮ БАЗУ';
+    $('siege-base-value').textContent = `${Math.ceil(siege.baseHp)} / ${siege.baseMaxHp}`;
+    $('siege-base-fill').style.width = `${Math.max(0, siege.baseHp / Math.max(1, siege.baseMaxHp) * 100)}%`;
+    $('siege-boss-wrap').classList.toggle('hidden', siege.phase !== 'boss' && siege.phase !== 'victory');
+    $('siege-boss-value').textContent = `${Math.ceil(siege.bossHp)} / ${siege.bossMaxHp}`;
+    $('siege-boss-fill').style.width = `${Math.max(0, siege.bossHp / Math.max(1, siege.bossMaxHp) * 100)}%`;
+  }
   // The old wave-tag HUD badge was removed in the menu/HUD redesign.
   // Do not dereference it here: the live wave remains available in server state.
   const dockedStation = me.hp > 0 ? state.stations.find(s => Math.hypot(s.x - me.x, s.y - me.y) <= (s.base ? 270 : 170)) : null;
   const safe = Boolean(state.safeZone && Math.hypot(state.safeZone.x - me.x, state.safeZone.y - me.y) <= state.safeZone.radius);
   $('station-panel').classList.toggle('hidden', !dockedStation);
-  $('safe-zone-status').textContent = safe ? 'ЗАЩИТА БАЗЫ АКТИВНА · ОРУЖИЕ ОТКЛЮЧЕНО' : 'ВНЕ СЕЙФ-ЗОНЫ · ОПАСНОСТЬ';
-  $('safe-zone-status').classList.toggle('outside', !safe);
-  $('ship-state').textContent = me.hp <= 0 ? 'ПОВРЕЖДЁН' : safe ? 'СЕЙФ-ЗОНА' : dockedStation ? 'У СТАНЦИИ' : 'В ПОЛЁТЕ';
+  $('safe-zone-status').textContent = state.siege ? 'ОСАДА ГЕЛИОСА · ЗАЩИТИТЕ БАЗУ' : (safe ? 'ЗАЩИТА БАЗЫ АКТИВНА · ОРУЖИЕ ОТКЛЮЧЕНО' : 'ВНЕ СЕЙФ-ЗОНЫ · ОПАСНОСТЬ');
+  $('safe-zone-status').classList.toggle('outside', !safe && !state.siege);
+  $('ship-state').textContent = me.hp <= 0 ? 'ПОВРЕЖДЁН' : state.siege ? 'ОСАДА' : safe ? 'СЕЙФ-ЗОНА' : dockedStation ? 'У СТАНЦИИ' : 'В ПОЛЁТЕ';
   if (dockedStation) $('station-title').textContent = dockedStation.name;
   $('station-title').textContent = dockedStation?.base ? 'БАЗА ГЕЛИОС' : (dockedStation?.name || 'СТАНЦИЯ');
   const tierColor = weaponTierColor(me.weaponLevel);
@@ -809,7 +843,7 @@ function drawBackground(camera) {
 }
 
 let baseSpriteCache = null;
-function getBaseSprite() {
+function getFallbackBaseSprite() {
   if (baseSpriteCache) return baseSpriteCache;
   const size = 800, c = size / 2;
   const image = document.createElement('canvas'); image.width = image.height = size;
@@ -905,14 +939,23 @@ function drawSafeZone(camera) {
   ctx.restore();
 }
 
+const heliosBaseImage = new Image();
+heliosBaseImage.src = 'base-helios-059.webp';
+function getBaseSprite() {
+  if (heliosBaseImage.complete && heliosBaseImage.naturalWidth > 0) return heliosBaseImage;
+  return getFallbackBaseSprite();
+}
+
 function drawStation(s, camera) {
   const p = worldToScreen(s.x, s.y, camera);
   if (s.base) {
     if (p.x < -390 || p.y < -390 || p.x > canvasW + 390 || p.y > canvasH + 390) return;
     const base = getBaseSprite();
-    ctx.drawImage(base, p.x - 315, p.y - 315, 630, 630);
-    ctx.textAlign = 'center'; ctx.font = 'bold 13px IBM Plex Mono, monospace'; ctx.fillStyle = '#d7f5ff';
-    ctx.fillText('БАЗА ГЕЛИОС', p.x, p.y + 335);
+    const baseWidth = 760;
+    const baseHeight = baseWidth * ((base.naturalHeight || base.height) / Math.max(1, (base.naturalWidth || base.width)));
+    ctx.drawImage(base, p.x - baseWidth / 2, p.y - baseHeight / 2, baseWidth, baseHeight);
+    ctx.textAlign = 'center'; ctx.font = 'bold 13px IBM Plex Mono, monospace'; ctx.fillStyle = '#f1d8ff';
+    ctx.fillText('БАЗА ГЕЛИОС', p.x, p.y + baseHeight / 2 + 22);
     return;
   }
   if (p.x < -140 || p.y < -140 || p.x > canvasW + 140 || p.y > canvasH + 140) return;
@@ -1370,6 +1413,38 @@ function drawBullet(b, camera) {
   ctx.drawImage(sprite.canvas, -sprite.ox, -sprite.oy);
   ctx.restore();
 }
+function drawSiegeBoss(entity, camera) {
+  const p = worldToScreen(entity.x, entity.y, camera);
+  if (p.x < -150 || p.y < -150 || p.x > canvasW + 150 || p.y > canvasH + 150) return;
+  const pulse = .9 + .1 * Math.sin(performance.now() * .004);
+  const radius = entity.radius || 62;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(entity.angle || 0);
+  ctx.globalAlpha = .9;
+  ctx.strokeStyle = `rgba(190,92,255,${.48 * pulse})`; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.ellipse(0, 0, radius * 1.65, radius * 1.35, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,70,105,.9)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(0, 0, radius * 1.25, radius * .9, 0, .2, Math.PI * 1.8); ctx.stroke();
+  ctx.fillStyle = '#24112e'; ctx.strokeStyle = '#d56cff'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(radius * 1.2, 0); ctx.lineTo(radius * .55, -radius * .65); ctx.lineTo(-radius * .65, -radius * .72); ctx.lineTo(-radius * 1.15, 0); ctx.lineTo(-radius * .65, radius * .72); ctx.lineTo(radius * .55, radius * .65); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#631d58'; ctx.strokeStyle = '#ff6a8e'; ctx.lineWidth = 2;
+  for (const side of [-1, 1]) {
+    ctx.beginPath(); ctx.moveTo(side * radius * .45, -radius * .2); ctx.lineTo(side * radius * 1.22, -radius * .42); ctx.lineTo(side * radius * 1.05, radius * .16); ctx.lineTo(side * radius * .35, radius * .28); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff536f'; ctx.beginPath(); ctx.arc(side * radius * .88, 0, 5 + pulse * 2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#631d58';
+  }
+  ctx.fillStyle = '#e9b9ff'; ctx.shadowColor = '#bf4cff'; ctx.shadowBlur = 18 * pulse;
+  ctx.beginPath(); ctx.arc(0, 0, radius * .28, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.restore();
+  // Compact health bar above the boss.
+  const width = 110, ratio = Math.max(0, Math.min(1, entity.hp / Math.max(1, entity.maxHp)));
+  ctx.fillStyle = 'rgba(8,12,25,.82)'; ctx.fillRect(p.x - width / 2, p.y - radius - 24, width, 7);
+  ctx.fillStyle = '#e45d91'; ctx.fillRect(p.x - width / 2, p.y - radius - 24, width * ratio, 7);
+  ctx.fillStyle = '#ffe4f2'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('ПОЖИРАТЕЛЬ ГЕЛИОСА', p.x, p.y - radius - 30);
+}
+
 function drawRadar(now) {
   if (!state || now - lastRadarDraw < 150) return;
   lastRadarDraw = now;
@@ -1399,7 +1474,11 @@ function draw(now) {
   for (const s of state.stations) drawStation(s, camera);
   for (const a of state.asteroids) drawAsteroid(a, camera);
   for (const b of state.bullets) drawBullet(predict(b, .1), camera);
-  for (const e of state.enemies) drawShip(predict(e), camera, true);
+  for (const e of state.enemies) {
+    const enemy = predict(e);
+    if (enemy.type === 'boss') drawSiegeBoss(enemy, camera);
+    else drawShip(enemy, camera, true);
+  }
   for (const p of state.players) {
     if (p.hp <= 0) continue;
     drawShip(predict(p), camera, false);

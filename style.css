@@ -1175,3 +1175,75 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
   .control-binding > span { min-width:0; font-size:9px; }
   .control-binding button { min-width:78px; padding:6px 7px; font-size:8px; }
 }
+
+
+/* Version 0.5.16 — Helios Siege mode */
+.menu-modes-button { border-color: rgba(130, 91, 220, .45); color: #e4d8ff; }
+.menu-modes-button:hover { border-color: rgba(190, 130, 255, .8); background: rgba(115, 67, 173, .18); }
+.mode-select-card { width: min(760px, calc(100vw - 32px)); }
+.mode-option {
+  display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 18px;
+  padding: 18px; border: 1px solid rgba(135, 174, 211, .25);
+  border-radius: 12px; background: linear-gradient(135deg, rgba(20, 35, 57, .96), rgba(8, 17, 31, .96));
+}
+.mode-option-featured { border-color: rgba(175, 104, 255, .55); box-shadow: inset 0 0 28px rgba(132, 58, 210, .08); }
+.mode-option-art {
+  min-height: 116px; display: flex; flex-direction: column; justify-content: center; align-items: center;
+  border-radius: 10px; border: 1px solid rgba(175, 104, 255, .45);
+  background: radial-gradient(circle at 50% 45%, rgba(162, 85, 255, .30), rgba(7, 17, 32, .9) 72%);
+}
+.mode-option-art span { color: #e6c6ff; font: 800 48px/1 "Manrope", sans-serif; text-shadow: 0 0 18px rgba(173, 101, 255, .85); }
+.mode-option-art small { margin-top: 5px; letter-spacing: .22em; color: #c7a6ed; font-size: 10px; }
+.mode-option-kicker { color: #bd91ef; font: 700 10px "IBM Plex Mono", monospace; letter-spacing: .14em; }
+.mode-option-copy h3 { margin: 5px 0 8px; color: #f0e2ff; font-size: 19px; letter-spacing: .06em; }
+.mode-option-copy p { margin: 0 0 9px; color: #c1d0df; line-height: 1.55; font-size: 13px; }
+.mode-option-copy small { color: #a7b9ca; font-size: 11px; line-height: 1.45; }
+.mode-select-hint { margin: 14px 2px 2px; color: #9fb3c7; font-size: 12px; line-height: 1.5; }
+#start-siege-button { min-width: 240px; background: linear-gradient(135deg, #7440a7, #3c65a8); border-color: rgba(196, 146, 255, .7); }
+#start-siege-button:hover { filter: brightness(1.13); }
+.siege-status {
+  position: absolute; z-index: 18; top: 76px; left: 50%; transform: translateX(-50%);
+  width: min(440px, calc(100vw - 28px)); padding: 11px 14px 12px;
+  border: 1px solid rgba(175, 106, 255, .55); border-radius: 10px;
+  background: linear-gradient(135deg, rgba(11, 18, 35, .92), rgba(35, 15, 54, .88));
+  box-shadow: 0 8px 26px rgba(0,0,0,.24), inset 0 0 20px rgba(146, 77, 220, .08);
+  pointer-events: none; backdrop-filter: blur(7px);
+}
+.siege-status.hidden { display: none; }
+.siege-status-head, .siege-bar-label { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.siege-status-head { color:#e4c8ff; font:700 11px "IBM Plex Mono",monospace; letter-spacing:.08em; }
+.siege-status-head b { color:#fff; font-size:12px; }
+.siege-message { margin:5px 0 8px; color:#d5c3e9; font-size:11px; }
+.siege-bar-label { color:#aabed0; font:700 9px "IBM Plex Mono",monospace; }
+.siege-bar-label b { color:#edf5ff; font-size:10px; }
+.siege-bar { height:7px; overflow:hidden; margin-top:5px; border-radius:10px; background:rgba(255,255,255,.10); }
+.siege-bar i { display:block; height:100%; width:100%; border-radius:inherit; background:linear-gradient(90deg,#9b64e8,#d9a8ff); transition:width .18s linear; }
+.siege-boss-wrap { margin-top:9px; }
+.siege-boss-wrap.hidden { display:none; }
+.siege-boss-bar i { background:linear-gradient(90deg,#bb285f,#ff789a); }
+.game-screen.siege-mode .sector-pill { border-color:rgba(174,100,255,.48); }
+.game-screen.siege-mode .sector-pill .live-dot { background:#bd7bff; box-shadow:0 0 10px #a95cff; }
+
+@media (max-width: 900px) {
+  .mode-option { grid-template-columns: 86px minmax(0,1fr); gap:12px; padding:13px; }
+  .mode-option-art { min-height:96px; }
+  .mode-option-art span { font-size:40px; }
+  .mode-option-copy h3 { font-size:16px; }
+  .mode-option-copy p { font-size:12px; }
+  .siege-status { top:64px; width:min(390px, calc(100vw - 24px)); }
+}
+@media (max-width: 620px) {
+  .mode-select-card { padding: 16px; max-height: calc(100dvh - 24px); overflow-y: auto; }
+  .mode-option { grid-template-columns: 68px minmax(0,1fr); gap:10px; padding:10px; }
+  .mode-option-art { min-height:82px; }
+  .mode-option-art span { font-size:34px; }
+  .mode-option-copy h3 { font-size:14px; }
+  .mode-option-copy p { font-size:11px; line-height:1.4; }
+  .mode-option-copy small, .mode-select-hint { font-size:10px; }
+  #start-siege-button { width:100%; min-width:0; }
+  .siege-status { top:56px; padding:8px 10px; width:min(320px, calc(100vw - 20px)); }
+  .siege-status-head { font-size:9px; }
+  .siege-status-head b { font-size:10px; }
+  .siege-message { font-size:10px; margin:4px 0 6px; }
+  .siege-bar-label { font-size:8px; }
+}

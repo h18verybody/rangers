@@ -52,6 +52,7 @@ async function main() {
     stdio: 'ignore'
   });
   let socket;
+  let siegeSocket;
 
   try {
     await waitForHealth(baseUrl, child);
@@ -71,6 +72,16 @@ async function main() {
     assert.equal(joinedResponse.status, 200);
     const joined = await joinedResponse.json();
     assert.match(joined.playerId, /^[a-f0-9]{32}$/, 'player session id should be 128-bit hex');
+    const wrongModeJoin = await fetch(`${baseUrl}/api/join`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Wrong mode', room: joined.room, mode: 'siege', hull: 'fast', settings: {} })
+    });
+    assert.equal(wrongModeJoin.status, 409, 'joining a room through the wrong mode must be rejected before creating a player');
+
+    const baseAssetResponse = await fetch(`${baseUrl}/base-helios-059.webp`);
+    assert.equal(baseAssetResponse.status, 200);
+    assert.match(baseAssetResponse.headers.get('content-type'), /image\/webp/);
+    assert.ok(Number(baseAssetResponse.headers.get('content-length')) > 200000);
 
     socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, { origin: baseUrl });
     await new Promise((resolve, reject) => {
@@ -132,6 +143,33 @@ async function main() {
     const oldPolling = await fetch(`${baseUrl}/api/sync`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     assert.equal(oldPolling.status, 404, 'old polling route should be removed');
 
+    // The new survival mode must be created by the server, expose its
+    // authoritative base/wave state, and begin the first wave after countdown.
+    const siegeJoinResponse = await fetch(`${baseUrl}/api/join`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Siege tester', room: '', mode: 'siege', hull: 'fast', settings: {} })
+    });
+    assert.equal(siegeJoinResponse.status, 200);
+    const siegeJoin = await siegeJoinResponse.json();
+    assert.equal(siegeJoin.mode, 'siege');
+    assert.equal(siegeJoin.maxPlayers, 8);
+    siegeSocket = new WebSocket(`ws://127.0.0.1:${port}/ws`, { origin: baseUrl });
+    await new Promise((resolve, reject) => {
+      siegeSocket.once('open', resolve);
+      siegeSocket.once('error', reject);
+    });
+    const siegeInitialPromise = waitForMessage(siegeSocket, message => message.type === 'state' && message.state.siege);
+    siegeSocket.send(JSON.stringify({ type: 'hello', room: siegeJoin.room, player: siegeJoin.playerId }));
+    const siegeInitial = await siegeInitialPromise;
+    assert.equal(siegeInitial.state.mode, 'siege');
+    assert.equal(siegeInitial.state.safeZone, null, 'siege combat must not be disabled by the protected safe zone');
+    assert.equal(siegeInitial.state.siege.totalWaves, 15);
+    assert.equal(siegeInitial.state.siege.baseHp, 3200);
+    const firstWavePromise = waitForMessage(siegeSocket, message => message.type === 'state' && message.state.siege?.phase === 'wave');
+    const firstWave = await firstWavePromise;
+    assert.equal(firstWave.state.siege.wave, 1);
+    assert.equal(firstWave.state.siege.spawnTotal, 10);
+
     const hostile = new WebSocket(`ws://127.0.0.1:${port}/ws`, { origin: 'http://evil.example' });
     const hostileStatus = await new Promise((resolve, reject) => {
       hostile.once('unexpected-response', (_req, response) => resolve(response.statusCode));
@@ -147,8 +185,10 @@ async function main() {
     console.log('PASS: action result, repair regeneration upgrade, chat, and reconnect handling work over WebSocket');
     console.log('PASS: 128-bit session ID and same-origin handshake');
     console.log('PASS: foreign Origin, malformed URL, and non-JSON join rejected');
+    console.log('PASS: Siege mode creation, 8-pilot capacity, base state and first wave over WebSocket');
   } finally {
     if (socket && socket.readyState === WebSocket.OPEN) socket.close(1000, 'Test complete');
+    if (siegeSocket && siegeSocket.readyState === WebSocket.OPEN) siegeSocket.close(1000, 'Test complete');
     child.kill('SIGTERM');
     await new Promise(resolve => {
       if (child.exitCode !== null) return resolve();

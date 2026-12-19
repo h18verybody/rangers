@@ -22,7 +22,7 @@
           </div>
         </div>
         <div class="menu-header-status"><span class="live-dot"></span> СВОБОДНЫЙ КОСМОС <i>·</i> SOLO / CO-OP ДО 8 ПИЛОТОВ</div>
-        <div class="menu-version-pill">0.5.13 <span>WEBSOCKET BUILD</span></div>
+        <div class="menu-version-pill">0.5.16 <span>WEBSOCKET BUILD</span></div>
       </header>
 
       <nav class="menu-nav" aria-label="Главное меню">
@@ -47,14 +47,6 @@
       </section>
 
       <aside class="menu-pilot-panel">
-        <section class="menu-ship-profile">
-          <div class="menu-profile-top"><span class="eyebrow">ВЫБРАННЫЙ КОРПУС</span><span class="menu-status-tag">ГОТОВ</span></div>
-          <div class="menu-profile-hero">
-            <img id="menu-selected-ship-img" src="ship-fast-058.webp" alt="" />
-            <div><h2 id="menu-ship-name">Перехватчик</h2><b id="menu-ship-bonus">+18% к скорости</b></div>
-          </div>
-          <p id="menu-ship-description" class="menu-ship-description">Облегчённая обшивка и форсажные каналы.</p>
-        </section>
         <form id="join-form" class="menu-pilot-form">
           <div class="menu-section-title"><span>ИДЕНТИФИКАЦИЯ</span><b>ПИЛОТ И СЕКТОР</b></div>
           <label for="pilot-name">Позывной пилота</label>
@@ -63,6 +55,7 @@
           <input id="room-code" maxlength="5" placeholder="НАПРИМЕР: K7Q2M" autocomplete="off" />
           <button id="join-button" class="menu-connect-button" type="submit">Создать / подключиться <span>↗</span></button>
           <button id="solo-button" class="menu-nav-button menu-nav-primary menu-solo-secondary" type="button"><i>▶</i><span>Начать одиночную игру</span><b>↗</b></button>
+          <button id="open-mode-select" class="menu-nav-button menu-modes-button" type="button"><i>◈</i><span>Режимы игры</span><b>›</b></button>
           <p class="menu-form-hint">Оставь код пустым, чтобы создать кооперативный сектор, или введи код друга.</p>
           <p id="join-error" class="error-line" aria-live="polite"></p>
         </form>
@@ -72,7 +65,30 @@
         <div class="menu-ship-heading"><div class="menu-section-title"><span>АНГАР · ДОК 07</span><b>ВЫБЕРИ КОРАБЛЬ ДЛЯ ВЫЛЕТА</b></div><p>Пять корпусов · пять стилей боя</p></div>
         <div id="ship-cards" class="ship-cards" aria-label="Выбор корпуса"></div>
       </section>
-      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.13</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.16</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+    </div>
+    <div id="mode-select-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="mode-select-title">
+      <div class="settings-backdrop" data-close-modes></div>
+      <section class="settings-card mode-select-card">
+        <header class="settings-card-header">
+          <div><span class="eyebrow">ВЫБОР СЦЕНАРИЯ</span><h2 id="mode-select-title">РЕЖИМЫ ИГРЫ</h2></div>
+          <button id="close-mode-select" class="settings-close" type="button" aria-label="Закрыть">×</button>
+        </header>
+        <article class="mode-option mode-option-featured">
+          <div class="mode-option-art"><span>15</span><small>ВОЛН</small></div>
+          <div class="mode-option-copy">
+            <span class="mode-option-kicker">КО-ОП / СОЛО</span>
+            <h3>ОСАДА ГЕЛИОСА</h3>
+            <p>Защищай центральную базу от пятнадцати нарастающих волн пиратов. Между атаками пополняй ресурсы и улучшай корабль. После последней волны появится босс — Пожиратель Гелиоса.</p>
+            <small>До 8 пилотов · поражение при уничтожении базы · победа после убийства босса</small>
+          </div>
+        </article>
+        <p class="mode-select-hint">Оставь код комнаты пустым, чтобы создать новую осаду, или введи код друга в главном меню, чтобы подключиться к его осаде.</p>
+        <footer class="settings-actions">
+          <button id="start-siege-button" class="primary-button" type="button">Начать «Осаду Гелиоса» ↗</button>
+        </footer>
+        <p id="mode-select-error" class="settings-saved" aria-live="polite"></p>
+      </section>
     </div>
     <div id="settings-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="settings-backdrop" data-close-settings></div>
@@ -118,6 +134,17 @@
       <div class="sector-pill"><span class="live-dot"></span><span id="sector-name">СЕКТОР</span><b id="room-code-display">-----</b><button id="copy-room" title="Скопировать код комнаты">⧉</button></div>
       <div class="top-actions"><span id="fps-display" class="fps-display">60 FPS</span><span id="player-count">1 / 8 ПИЛОТОВ</span><button id="leave-button" class="ghost-button">Покинуть сектор ↗</button></div>
     </div>
+
+    <section id="siege-status" class="siege-status hidden" aria-live="polite" aria-label="Статус обороны Гелиоса">
+      <div class="siege-status-head"><span id="siege-phase-label">ОСАДА ГЕЛИОСА</span><b id="siege-wave-label">ВОЛНА 0 / 15</b></div>
+      <div id="siege-message" class="siege-message">Подготовьтесь к первой атаке</div>
+      <div class="siege-bar-label"><span>ЦЕЛОСТНОСТЬ БАЗЫ</span><b id="siege-base-value">3200 / 3200</b></div>
+      <div class="siege-bar"><i id="siege-base-fill"></i></div>
+      <div id="siege-boss-wrap" class="siege-boss-wrap hidden">
+        <div class="siege-bar-label"><span>БОСС · ПОЖИРАТЕЛЬ ГЕЛИОСА</span><b id="siege-boss-value">0 / 0</b></div>
+        <div class="siege-bar siege-boss-bar"><i id="siege-boss-fill"></i></div>
+      </div>
+    </section>
 
     <section class="hud-left">
       <div class="hud-card pilot-card">

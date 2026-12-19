@@ -11,6 +11,7 @@ const zlib = require('zlib');
 const { WebSocketServer, WebSocket } = require('ws');
 const SHIP_TYPES = require('./ships.js');
 const GAME_RULES = require('./game-rules.js');
+const SIEGE_RULES = require('./siege-rules.js');
 
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT || 8080);
@@ -61,8 +62,9 @@ const sanitizeSettings = (value = {}) => ({
   mobHp: Math.round(clamp(Number(value.mobHp) || 0, -50, 50)),
   reward: Math.round(clamp(Number(value.reward) || 0, -50, 50))
 });
-const isInsideSafeZone = (point) => dist2(point, SAFE_ZONE) <= SAFE_ZONE.radius * SAFE_ZONE.radius;
-function keepOutsideSafeZone(point, margin = 30) {
+const isInsideSafeZone = (point, room) => room?.mode !== 'siege' && dist2(point, SAFE_ZONE) <= SAFE_ZONE.radius * SAFE_ZONE.radius;
+function keepOutsideSafeZone(point, margin = 30, room = null) {
+  if (room?.mode === 'siege') return point;
   const dx = point.x - SAFE_ZONE.x, dy = point.y - SAFE_ZONE.y;
   const d = Math.hypot(dx, dy) || 1;
   if (d < SAFE_ZONE.radius + margin) {
@@ -104,14 +106,18 @@ function createAsteroids(count = 56) {
 function createRoom(code, mode = 'coop', settings = defaultSettings()) {
   const stations = STATION_SEEDS.map(s => ({ ...s }));
   const solo = mode === 'solo';
+  const siege = mode === 'siege';
+  const now = Date.now();
   const room = {
     code,
-    mode: solo ? 'solo' : 'coop',
+    mode: siege ? 'siege' : (solo ? 'solo' : 'coop'),
     settings: sanitizeSettings(settings),
-    safeZone: { ...SAFE_ZONE },
+    // The siege mode intentionally disables the invulnerable safe zone so
+    // combat can happen around the station that players are defending.
+    safeZone: siege ? null : { ...SAFE_ZONE },
     maxPlayers: solo ? 1 : MAX_PLAYERS,
     started: false,
-    createdAt: Date.now(),
+    createdAt: now,
     players: new Map(),
     enemies: [],
     asteroids: createAsteroids(),
@@ -121,17 +127,24 @@ function createRoom(code, mode = 'coop', settings = defaultSettings()) {
     chatVersion: 0,
     snapshotCache: null,
     snapshotCacheAt: -1,
-    nextEnemyAt: Date.now() + 1800,
-    nextWaveAt: Date.now() + 5000,
+    nextEnemyAt: now + 1800,
+    nextWaveAt: now + 5000,
     lastSnapshotAt: 0,
     worldTime: 0,
-    wave: 1
+    wave: siege ? 0 : 1,
+    siege: siege ? {
+      wave: 0, totalWaves: SIEGE_RULES.TOTAL_SIEGE_WAVES,
+      phase: 'countdown', nextPhaseAt: now + 5000,
+      spawnRemaining: 0, spawnTotal: 0, spawned: 0, nextSpawnAt: now + 1000,
+      baseHp: 3200, baseMaxHp: 3200, bossId: null, bossHp: 0, bossMaxHp: 0,
+      outcome: null
+    } : null
   };
   return room;
 }
 
-function spawnEnemy(room) {
-  const target = Array.from(room.players.values()).filter(p => p.hp > 0 && !isInsideSafeZone(p));
+function spawnEnemy(room, requestedType = null) {
+  const target = Array.from(room.players.values()).filter(p => p.hp > 0 && !isInsideSafeZone(p, room));
   let x = rand(160, WORLD.width - 160), y = rand(160, WORLD.height - 160);
   if (target.length) {
     const p = target[Math.floor(Math.random() * target.length)];
@@ -139,18 +152,97 @@ function spawnEnemy(room) {
     x = clamp(p.x + Math.cos(a) * d, 80, WORLD.width - 80);
     y = clamp(p.y + Math.sin(a) * d, 80, WORLD.height - 80);
   }
-  const point = keepOutsideSafeZone({ x, y }, 250);
+  const point = keepOutsideSafeZone({ x, y }, 250, room);
   x = point.x; y = point.y;
   const solo = room.mode === 'solo';
-  const type = Math.random() < (solo ? 0.16 : 0.24) ? 'raider' : 'scout';
-  const baseHp = type === 'raider' ? (solo ? 4 : 5) : 3;
-  const hp = Math.max(1, baseHp * (1 + room.settings.mobHp / 100));
-  room.enemies.push({
+  const siege = room.mode === 'siege';
+  const type = requestedType || (Math.random() < (solo ? 0.16 : 0.24) ? 'raider' : 'scout');
+  let hp, speed, radius;
+  if (siege && type === 'boss') {
+    ({ hp, speed, radius } = SIEGE_RULES.bossStats(room.players.size, room.settings.mobHp));
+  } else if (siege) {
+    ({ hp, speed, radius } = SIEGE_RULES.normalEnemyStats(room.siege.wave, type, room.settings.mobHp));
+  } else {
+    const baseHp = type === 'raider' ? (solo ? 4 : 5) : 3;
+    hp = Math.max(1, baseHp * (1 + room.settings.mobHp / 100));
+    speed = type === 'raider' ? (solo ? 90 : 105) : (solo ? 125 : 145);
+    radius = type === 'raider' ? 24 : 18;
+  }
+  const enemy = {
     id: makeId(), type, x, y, vx: 0, vy: 0, angle: rand(0, Math.PI * 2),
-    hp, maxHp: hp,
-    speed: type === 'raider' ? (solo ? 90 : 105) : (solo ? 125 : 145), fireAt: Date.now() + rand(700, 2200),
-    radius: type === 'raider' ? 24 : 18
-  });
+    hp, maxHp: hp, speed, fireAt: Date.now() + rand(700, 2200), radius,
+    targetBase: siege && (type === 'boss' || Math.random() < 0.28),
+    baseAttackAt: 0
+  };
+  room.enemies.push(enemy);
+  if (siege && type === 'boss') {
+    room.siege.bossId = enemy.id;
+    room.siege.bossHp = hp;
+    room.siege.bossMaxHp = hp;
+  }
+  return enemy;
+}
+
+function startSiegeWave(room, now = Date.now()) {
+  if (!room.siege || room.siege.outcome) return;
+  const nextWave = room.siege.wave + 1;
+  if (nextWave > SIEGE_RULES.TOTAL_SIEGE_WAVES) {
+    room.siege.phase = 'boss';
+    const boss = spawnEnemy(room, 'boss');
+    room.siege.bossId = boss.id;
+    addChat(room, { id: makeId(), name: 'СИСТЕМА', text: 'ВНИМАНИЕ: БОСС «ПОЖИРАТЕЛЬ ГЕЛИОСА» ВЫШЕЛ К БАЗЕ!', ts: now, system: true });
+    return;
+  }
+  room.siege.wave = nextWave;
+  room.wave = nextWave;
+  room.siege.phase = 'wave';
+  room.siege.spawnTotal = SIEGE_RULES.waveSpawnCount(nextWave);
+  room.siege.spawnRemaining = room.siege.spawnTotal;
+  room.siege.spawned = 0;
+  room.siege.nextSpawnAt = now + 700;
+  addChat(room, { id: makeId(), name: 'СИСТЕМА', text: `ОСАДА ГЕЛИОСА: ВОЛНА ${nextWave}/15. Враги приближаются!`, ts: now, system: true });
+}
+
+function updateSiegeRoom(room, now) {
+  const siege = room.siege;
+  if (!siege || siege.outcome) return;
+  if (siege.baseHp <= 0) {
+    siege.baseHp = 0;
+    siege.phase = 'defeat';
+    siege.outcome = 'defeat';
+    addChat(room, { id: makeId(), name: 'СИСТЕМА', text: 'БАЗА ГЕЛИОС УНИЧТОЖЕНА. ОБОРОНА ПРОВАЛЕНА.', ts: now, system: true });
+    return;
+  }
+  if ((siege.phase === 'countdown' || siege.phase === 'intermission') && now >= siege.nextPhaseAt) {
+    startSiegeWave(room, now);
+  }
+  if (siege.phase === 'wave') {
+    const activeCap = SIEGE_RULES.maxActiveEnemies(room.players.size);
+    if (siege.spawnRemaining > 0 && room.enemies.length < activeCap && now >= siege.nextSpawnAt) {
+      spawnEnemy(room);
+      siege.spawnRemaining--;
+      siege.spawned++;
+      siege.nextSpawnAt = now + SIEGE_RULES.waveSpawnIntervalMs(siege.wave);
+    }
+    if (siege.spawnRemaining === 0 && room.enemies.length === 0) {
+      if (siege.wave >= SIEGE_RULES.TOTAL_SIEGE_WAVES) {
+        siege.phase = 'boss-countdown';
+        siege.nextPhaseAt = now + 4500;
+        addChat(room, { id: makeId(), name: 'СИСТЕМА', text: '15 ВОЛН ОТБИТЫ. ГОТОВЬТЕСЬ: К БАЗЕ ИДЁТ БОСС!', ts: now, system: true });
+      } else {
+        siege.phase = 'intermission';
+        siege.nextPhaseAt = now + 6500;
+        addChat(room, { id: makeId(), name: 'СИСТЕМА', text: `ВОЛНА ${siege.wave} ОТБИТА. Следующая атака через 6,5 секунд.`, ts: now, system: true });
+      }
+    }
+  } else if (siege.phase === 'boss-countdown' && now >= siege.nextPhaseAt) {
+    startSiegeWave(room, now);
+  } else if (siege.phase === 'boss' && siege.bossId && !room.enemies.some(e => e.id === siege.bossId)) {
+    // Safety net if a boss is removed by a future damage mechanic.
+    siege.bossHp = 0;
+    siege.phase = 'victory';
+    siege.outcome = 'victory';
+  }
 }
 
 function spawnPlayer(room, name, hullId = 'fast') {
@@ -172,8 +264,14 @@ function spawnPlayer(room, name, hullId = 'fast') {
   };
   room.players.set(id, player);
   if (!room.started) {
-    const initialEnemies = room.mode === 'solo' ? 4 : 9;
-    for (let i = 0; i < initialEnemies; i++) spawnEnemy(room);
+    if (room.mode === 'siege') {
+      room.siege.phase = 'countdown';
+      room.siege.nextPhaseAt = Date.now() + 5000;
+      addChat(room, { id: makeId(), name: 'СИСТЕМА', text: 'ОСАДА ГЕЛИОСА: первая волна через 5 секунд. Подготовьте корабли!', ts: Date.now(), system: true });
+    } else {
+      const initialEnemies = room.mode === 'solo' ? 4 : 9;
+      for (let i = 0; i < initialEnemies; i++) spawnEnemy(room);
+    }
     room.started = true;
   }
   addChat(room, { id: makeId(), name: 'СИСТЕМА', text: `${name} подключился к сектору.`, ts: Date.now(), system: true });
@@ -246,17 +344,25 @@ function updateRoom(room, dt) {
   }
   if (!room.players.size) return;
 
-  // Keep the sector lively without overwhelming small groups.
-  const desiredEnemies = room.mode === 'solo'
-    ? Math.min(7, 4 + Math.floor(room.wave / 2))
-    : Math.min(20, 7 + room.players.size * 3 + Math.floor(room.wave / 2));
-  if (room.enemies.length < desiredEnemies && now >= room.nextEnemyAt) {
-    spawnEnemy(room);
-    room.nextEnemyAt = now + rand(900, 1800);
-  }
-  if (room.enemies.length === 0 && now >= room.nextWaveAt) {
-    room.wave = Math.min(12, room.wave + 1);
-    room.nextWaveAt = now + 12000;
+  if (room.mode === 'siege') {
+    updateSiegeRoom(room, now);
+    if (room.siege?.outcome) {
+      room.enemies.length = 0;
+      room.bullets.length = 0;
+    }
+  } else {
+    // Keep free sectors lively without overwhelming small groups.
+    const desiredEnemies = room.mode === 'solo'
+      ? Math.min(7, 4 + Math.floor(room.wave / 2))
+      : Math.min(20, 7 + room.players.size * 3 + Math.floor(room.wave / 2));
+    if (room.enemies.length < desiredEnemies && now >= room.nextEnemyAt) {
+      spawnEnemy(room);
+      room.nextEnemyAt = now + rand(900, 1800);
+    }
+    if (room.enemies.length === 0 && now >= room.nextWaveAt) {
+      room.wave = Math.min(12, room.wave + 1);
+      room.nextWaveAt = now + 12000;
+    }
   }
   if (room.asteroids.length < 48 && Math.random() < 0.012) {
     room.asteroids.push(...createAsteroids(2));
@@ -303,7 +409,7 @@ function updateRoom(room, dt) {
     p.y = clamp(p.y + p.vy * dt, 28, WORLD.height - 28);
 
     // Weapons and hostile projectiles are disabled inside the protected base perimeter.
-    if (i.shoot && !isInsideSafeZone(p) && now >= p.fireAt) {
+    if (i.shoot && !isInsideSafeZone(p, room) && !(room.mode === 'siege' && room.siege?.outcome) && now >= p.fireAt) {
       const spread = p.weaponLevel >= 4 ? 0.035 : 0.018;
       const aim = i.fireAlongHeading === true ? p.angle : (Number.isFinite(i.aimAngle) ? i.aimAngle : p.angle);
       const a = aim + rand(-spread, spread);
@@ -340,37 +446,71 @@ function updateRoom(room, dt) {
     }
   }
 
-  // Enemy steering and fire.
-  const livePlayers = Array.from(room.players.values()).filter(p => p.hp > 0 && !isInsideSafeZone(p));
+  // Enemy steering and fire. In Siege, a share of the attackers targets the
+  // Helios core while the rest pressure pilots; the boss always threatens base.
+  const livePlayers = Array.from(room.players.values()).filter(p => p.hp > 0 && !isInsideSafeZone(p, room));
+  const helios = room.stations.find(s => s.base) || room.stations[0];
   for (const e of room.enemies) {
-    if (isInsideSafeZone(e)) keepOutsideSafeZone(e, 18);
-    if (!livePlayers.length) { e.vx *= 0.96; e.vy *= 0.96; continue; }
-    let target = livePlayers[0], dBest = dist2(e, target);
-    for (const p of livePlayers.slice(1)) { const d = dist2(e, p); if (d < dBest) { target = p; dBest = d; } }
-    const a = Math.atan2(target.y - e.y, target.x - e.x);
+    if (isInsideSafeZone(e, room)) keepOutsideSafeZone(e, 18, room);
+    let playerTarget = null;
+    if (livePlayers.length) {
+      playerTarget = livePlayers[0];
+      let bestPlayerDistance = dist2(e, playerTarget);
+      for (const candidate of livePlayers.slice(1)) {
+        const d = dist2(e, candidate);
+        if (d < bestPlayerDistance) { bestPlayerDistance = d; playerTarget = candidate; }
+      }
+    }
+    const baseTarget = room.mode === 'siege' && e.targetBase ? helios : null;
+    const steeringTarget = baseTarget || playerTarget;
+    if (!steeringTarget) { e.vx *= 0.96; e.vy *= 0.96; continue; }
+
+    const a = Math.atan2(steeringTarget.y - e.y, steeringTarget.x - e.x);
     e.angle = a;
-    const d = Math.sqrt(dBest);
-    const move = d > 260 ? 1 : d < 170 ? -0.5 : 0.1;
+    const d = Math.sqrt(dist2(e, steeringTarget));
+    const move = d > (baseTarget ? 205 : 260) ? 1 : d < 170 ? -0.5 : 0.1;
     e.vx = (e.vx + Math.cos(a) * e.speed * move * dt) * 0.985;
     e.vy = (e.vy + Math.sin(a) * e.speed * move * dt) * 0.985;
     const ev = Math.hypot(e.vx, e.vy);
     if (ev > e.speed) { e.vx = e.vx / ev * e.speed; e.vy = e.vy / ev * e.speed; }
     e.x = clamp(e.x + e.vx * dt, 40, WORLD.width - 40);
     e.y = clamp(e.y + e.vy * dt, 40, WORLD.height - 40);
-    if (isInsideSafeZone(e)) {
-      keepOutsideSafeZone(e, 22);
-      const away = Math.atan2(e.y - SAFE_ZONE.y, e.x - SAFE_ZONE.x);
-      e.vx = Math.cos(away) * Math.max(e.speed * 0.55, Math.hypot(e.vx, e.vy));
-      e.vy = Math.sin(away) * Math.max(e.speed * 0.55, Math.hypot(e.vx, e.vy));
+
+    if (room.mode === 'siege' && e.targetBase && dist2(e, helios) < 238 * 238 && now >= (e.baseAttackAt || 0)) {
+      room.siege.baseHp = Math.max(0, room.siege.baseHp - SIEGE_RULES.baseDamage(e.type, room.siege.wave));
+      e.baseAttackAt = now + (e.type === 'boss' ? 1000 : 2300);
+      e.vx *= 0.55; e.vy *= 0.55;
     }
-    if (d < 720 && now >= e.fireAt && !isInsideSafeZone(target)) {
-      const spread = rand(-0.07, 0.07), aa = a + spread;
-      const baseDamage = room.mode === 'solo' ? (e.type === 'raider' ? 9 : 6) : (e.type === 'raider' ? 13 : 9);
-      const damage = Math.max(0.5, baseDamage * (1 + room.settings.mobDamage / 100));
-      addBullet(room, { id: makeId(), owner: e.id, team: 'enemy', x: e.x + Math.cos(aa) * 23, y: e.y + Math.sin(aa) * 23,
-        vx: Math.cos(aa) * 420, vy: Math.sin(aa) * 420, life: 1.9, damage, radius: 5 });
-      e.fireAt = now + (e.type === 'raider' ? 1350 : 1750);
+
+    // Aim at pilots even if this enemy is currently steering toward the core.
+    if (playerTarget) {
+      const playerAngle = Math.atan2(playerTarget.y - e.y, playerTarget.x - e.x);
+      const playerDistance = Math.hypot(playerTarget.x - e.x, playerTarget.y - e.y);
+      if (playerDistance < 720 && now >= e.fireAt && !isInsideSafeZone(playerTarget, room)) {
+        if (e.type === 'boss') {
+          for (let n = -2; n <= 2; n++) {
+            const aa = playerAngle + n * 0.19;
+            addBullet(room, { id: makeId(), owner: e.id, team: 'enemy', kind: 'boss-plasma',
+              x: e.x + Math.cos(aa) * 62, y: e.y + Math.sin(aa) * 62,
+              vx: Math.cos(aa) * 390, vy: Math.sin(aa) * 390,
+              life: 2.4, damage: 11 * (1 + room.settings.mobDamage / 100), radius: 8 });
+          }
+          e.fireAt = now + 1450;
+        } else {
+          const spread = rand(-0.07, 0.07), aa = playerAngle + spread;
+          let baseDamage = room.mode === 'solo' ? (e.type === 'raider' ? 9 : 6) : (e.type === 'raider' ? 13 : 9);
+          if (room.mode === 'siege') baseDamage = (e.type === 'raider' ? 8 : 5) * (1 + (room.siege.wave - 1) * 0.055);
+          const damage = Math.max(0.5, baseDamage * (1 + room.settings.mobDamage / 100));
+          addBullet(room, { id: makeId(), owner: e.id, team: 'enemy', x: e.x + Math.cos(aa) * 23, y: e.y + Math.sin(aa) * 23,
+            vx: Math.cos(aa) * 420, vy: Math.sin(aa) * 420, life: 1.9, damage, radius: 5 });
+          e.fireAt = now + (e.type === 'raider' ? 1350 : 1750);
+        }
+      }
     }
+  }
+  if (room.mode === 'siege' && room.siege?.phase === 'boss' && room.siege.bossId) {
+    const boss = room.enemies.find(e => e.id === room.siege.bossId);
+    room.siege.bossHp = boss ? Math.max(0, boss.hp) : 0;
   }
 
   // Projectile movement and collisions.
@@ -391,7 +531,7 @@ function updateRoom(room, dt) {
     }
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
     if (b.life <= 0 || b.x < 0 || b.y < 0 || b.x > WORLD.width || b.y > WORLD.height) continue;
-    if (b.team === 'enemy' && isInsideSafeZone(b)) continue;
+    if (b.team === 'enemy' && isInsideSafeZone(b, room)) continue;
     let hit = false;
     if (b.team === 'player') {
       for (const e of room.enemies) {
@@ -407,7 +547,19 @@ function updateRoom(room, dt) {
               const baseReward = e.type === 'raider' ? 55 : 35;
               const reward = Math.max(1, Math.round(baseReward * (1 + room.settings.reward / 100)));
               owner.kills++; owner.credits += reward; owner.score += Math.round((e.type === 'raider' ? 90 : 55) * (1 + room.settings.reward / 100));
-              owner.notice = `Пират уничтожен: +${reward} кр.`;
+              owner.notice = e.type === 'boss' ? 'Босс уничтожен! База Гелиос спасена.' : `Пират уничтожен: +${reward} кр.`;
+            }
+            if (room.mode === 'siege' && e.type === 'boss' && room.siege?.phase === 'boss') {
+              room.siege.bossHp = 0;
+              room.siege.phase = 'victory';
+              room.siege.outcome = 'victory';
+              const bossReward = Math.max(1, Math.round(1800 * (1 + room.settings.reward / 100)));
+              for (const pilot of room.players.values()) {
+                pilot.credits += bossReward;
+                pilot.score += 3000;
+                pilot.notice = `ПОБЕДА! «ПОЖИРАТЕЛЬ ГЕЛИОСА» уничтожен. Награда: ${bossReward} кр.`;
+              }
+              addChat(room, { id: makeId(), name: 'СИСТЕМА', text: 'ПОБЕДА! БОСС УНИЧТОЖЕН. ГЕЛИОС СОХРАНЁН!', ts: now, system: true });
             }
           }
           break;
@@ -431,7 +583,7 @@ function updateRoom(room, dt) {
       }
     } else {
       for (const p of room.players.values()) {
-        if (p.hp <= 0 || isInsideSafeZone(p)) continue;
+        if (p.hp <= 0 || isInsideSafeZone(p, room)) continue;
         const rr = 19 + b.radius;
         if (dist2(b, p) < rr * rr) {
           p.lastDamageAt = now;
@@ -450,6 +602,12 @@ function updateRoom(room, dt) {
   room.bullets = aliveBullets;
   room.enemies = room.enemies.filter(e => e.hp > 0);
   room.asteroids = room.asteroids.filter(a => !a._dead);
+  if (room.mode === 'siege' && room.siege && room.siege.baseHp <= 0 && !room.siege.outcome) {
+    room.siege.baseHp = 0;
+    room.siege.phase = 'defeat';
+    room.siege.outcome = 'defeat';
+    addChat(room, { id: makeId(), name: 'СИСТЕМА', text: 'БАЗА ГЕЛИОС УНИЧТОЖЕНА. ОБОРОНА ПРОВАЛЕНА.', ts: now, system: true });
+  }
 }
 
 function getRoomSnapshot(room) {
@@ -470,7 +628,14 @@ function getRoomSnapshot(room) {
     asteroids: room.asteroids.map(a => ({ id: a.id, x: a.x, y: a.y, r: a.r, hp: a.hp, maxHp: a.maxHp, seed: a.seed })),
     bullets: room.bullets.map(b => ({ id: b.id, team: b.team, kind: b.kind || 'bolt', weaponLevel: b.weaponLevel || 1, x: b.x, y: b.y, vx: b.vx, vy: b.vy, angle: b.angle, radius: b.radius })),
     stations: room.stations,
-    playerCount: room.players.size
+    playerCount: room.players.size,
+    siege: room.siege ? {
+      wave: room.siege.wave, totalWaves: room.siege.totalWaves, phase: room.siege.phase,
+      spawnRemaining: room.siege.spawnRemaining, spawnTotal: room.siege.spawnTotal,
+      baseHp: room.siege.baseHp, baseMaxHp: room.siege.baseMaxHp,
+      bossHp: room.siege.bossHp, bossMaxHp: room.siege.bossMaxHp,
+      outcome: room.siege.outcome
+    } : null
   };
   return room.snapshotCache;
 }
@@ -765,10 +930,14 @@ const server = http.createServer(async (req, res) => {
         if (!wanted) {
           if (rooms.size >= MAX_ROOMS) return sendJson(res, 503, { error: 'Сервер достиг лимита активных комнат. Попробуйте позже.' });
           let code; do { code = roomCode(); } while (rooms.has(code));
-          room = createRoom(code, data.mode === 'solo' ? 'solo' : 'coop', data.settings); rooms.set(code, room);
+          room = createRoom(code, ['solo', 'siege'].includes(data.mode) ? data.mode : 'coop', data.settings); rooms.set(code, room);
         } else {
           room = rooms.get(wanted);
           if (!room) return sendJson(res, 404, { error: 'Комната не найдена. Проверьте код или создайте новую.' });
+          const requestedMode = ['solo', 'coop', 'siege'].includes(data.mode) ? data.mode : 'coop';
+          if (room.mode !== requestedMode) {
+            return sendJson(res, 409, { error: `Эта комната относится к режиму «${room.mode === 'siege' ? 'Осада Гелиоса' : (room.mode === 'solo' ? 'Одиночная игра' : 'Свободный сектор')}». Выберите соответствующий режим.` });
+          }
         }
         if (room.players.size >= room.maxPlayers) {
           const message = room.mode === 'solo' ? 'Это одиночный сектор: в нём может находиться только один пилот.' : `В комнате уже максимум игроков (${room.maxPlayers}).`;
