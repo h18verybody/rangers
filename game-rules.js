@@ -105,6 +105,40 @@ function updateArcadeFlight(player, input, dt, options = {}) {
     return { speed: 0, stopped: true };
   }
 
+  // Touch navigation is a target-heading control, not a pair of turn keys.
+  // The stick supplies one absolute direction and a throttle magnitude. The
+  // hull turns toward that heading once, then travels along it; holding left
+  // therefore cannot keep the ship rotating in circles.
+  if (input.moveActive === true && Number.isFinite(input.moveAngle)) {
+    const magnitude = Math.max(0, Math.min(1, Number(input.moveMagnitude) || 0));
+    if (magnitude > 0.001) {
+      player.reverseTargetAngle = null;
+      player.reverseInputWasDown = false;
+      const targetAngle = wrapAngle(input.moveAngle);
+      const difference = wrapAngle(targetAngle - player.angle);
+      const turnRate = Math.max(1, Number(options.directionTurnRate) || 6.4);
+      const turnStep = Math.max(-turnRate * delta, Math.min(turnRate * delta, difference));
+      player.angle = wrapAngle(player.angle + turnStep);
+      player.turnVelocity = delta > 0 ? turnStep / delta : 0;
+
+      const remainingDifference = wrapAngle(targetAngle - player.angle);
+      const alignment = Math.max(0, Math.cos(remainingDifference));
+      const previousSpeed = Math.hypot(Number(player.vx) || 0, Number(player.vy) || 0);
+      const boosting = input.boost === true && magnitude > 0.9 && options.boostAvailable !== false;
+      const thrust = Math.max(0, Number(options.thrust) || 0);
+      const acceleration = thrust * magnitude * (boosting ? 1.75 : 1) * Math.max(0.15, alignment);
+      const drag = Math.pow(acceleration > 0 ? 0.991 : 0.982, delta * 30);
+      const maxSpeed = Math.max(0, Number(options.maxSpeed) || 0);
+      const speed = Math.max(0, Math.min(maxSpeed, previousSpeed * drag + acceleration * delta));
+
+      // Keep velocity aligned with the nose while steering toward the target.
+      player.vx = Math.cos(player.angle) * speed;
+      player.vy = Math.sin(player.angle) * speed;
+      player.boosting = Boolean(boosting);
+      return { speed, stopped: false, movingByVector: true, moveAngle: targetAngle, magnitude, boosting: Boolean(boosting) };
+    }
+  }
+
   const turnDirection = (input.turnRight ? 1 : 0) - (input.turnLeft ? 1 : 0);
   player.turnVelocity = smoothTurnVelocity(player.turnVelocity, turnDirection, delta);
   const manualTurn = player.turnVelocity * delta;

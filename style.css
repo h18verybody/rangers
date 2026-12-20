@@ -1574,730 +1574,127 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
   .bottom-right { bottom: calc(112px + var(--safe-bottom)); width: min(43vw,160px); }
 }
 
-/* 0.5.26 — phone-first layout preset: fixed viewport, no page scrolling,
-   non-overlapping HUD zones, accessible touch targets and compact menus. */
-.mobile-hud-action {
-  display:none; min-width:40px; min-height:30px; padding:0 7px;
-  border:1px solid rgba(104,205,242,.38); border-radius:4px;
-  color:#bfefff; background:rgba(9,35,53,.88);
-  font:800 8px ui-monospace,monospace; letter-spacing:.04em;
-  touch-action:manipulation;
-}
-.mobile-hud-action[aria-expanded="true"] { border-color:#83e5ff; background:rgba(23,83,111,.95); color:#fff; }
-.touch-stick, .touch-fire-button, .touch-stop-button { -webkit-tap-highlight-color:transparent; }
-.touch-stick { touch-action:none; overscroll-behavior:contain; }
-.touch-stick-knob { will-change:transform; }
-.touch-fire-button.is-pressed,.touch-stop-button.is-pressed { filter:brightness(1.25); transform:scale(.94); }
 
-@media (max-width:650px) {
-  html,body { width:100%; height:100%; overflow:hidden !important; overscroll-behavior:none; }
-  .join-screen {
-    position:fixed; inset:0; display:block; width:100%; height:100%;
-    min-height:0; overflow:hidden !important; padding:0;
-    background-attachment:scroll;
-  }
-  .join-backdrop { position:fixed; inset:0; }
-  .menu-shell {
-    position:relative; width:100%; height:100dvh; min-height:0; max-height:100dvh;
-    display:grid; grid-template-columns:minmax(0,1fr);
-    grid-template-rows:42px 38px minmax(0,1fr) 108px;
-    gap:6px; padding:calc(6px + var(--safe-top)) calc(7px + var(--safe-right)) calc(6px + var(--safe-bottom)) calc(7px + var(--safe-left));
-    overflow:hidden;
-  }
-  .menu-header { grid-column:1; grid-row:1; min-height:0; height:42px; padding:0 2px 4px; gap:6px; }
-  .menu-brand { gap:6px; min-width:0; }
-  .menu-brand .brand-mark { width:30px; height:30px; font-size:18px; }
-  .menu-brand .brand-orbit { width:29px; height:15px; }
-  .menu-brand .eyebrow { margin:0 0 2px; font-size:6px; line-height:1; }
-  .menu-brand h1 { font-size:clamp(15px,4.7vw,20px); line-height:1; }
-  .menu-brand h1 em { display:none; }
-  .menu-version-pill { padding:4px 6px; font-size:7px; }
-  .menu-version-pill span,.menu-header-status { display:none; }
-  .menu-nav {
-    grid-column:1; grid-row:2; min-height:0; padding:4px;
-    display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px;
-    align-content:stretch; overflow:hidden;
-  }
-  .menu-nav .menu-section-title,.menu-nav-divider,.menu-nav-note { display:none !important; }
-  .menu-nav-button { min-width:0; min-height:30px; height:30px; padding:3px 4px; gap:3px; grid-template-columns:14px minmax(0,1fr) 8px; font-size:clamp(6px,1.9vw,8px); line-height:1.05; }
-  .menu-nav-button i { font-size:11px; }
-  .menu-nav-button b { font-size:10px; }
-  .menu-stage { display:none !important; }
-  .menu-pilot-panel {
-    grid-column:1; grid-row:3; display:block; min-height:0; height:100%;
-    padding:6px; gap:0; overflow:hidden !important;
-  }
-  .menu-pilot-form { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 7px; height:100%; min-height:0; align-content:start; }
-  .menu-pilot-form .menu-section-title { grid-column:1/-1; margin:0 0 1px; gap:2px; }
-  .menu-pilot-form .menu-section-title span { font-size:6px; }
-  .menu-pilot-form .menu-section-title b { font-size:9px; }
-  .menu-pilot-form > label:not(.private-lobby-option) { margin:0; align-self:end; font-size:8px; line-height:1.1; }
-  .menu-pilot-form > label[for="pilot-name"] { grid-column:1; }
-  .menu-pilot-form > label[for="room-code"] { grid-column:2; }
-  .menu-pilot-form > #pilot-name,.menu-pilot-form > #room-code {
-    width:100%; height:32px; min-height:32px; margin:0; padding:4px 7px;
-    font-size:10px; letter-spacing:.02em;
-  }
-  .menu-pilot-form > .private-lobby-option {
-    grid-column:1/-1; min-height:28px; margin:0 !important; padding:4px 7px !important; gap:7px;
-  }
-  .private-lobby-option input { width:14px !important; height:14px !important; }
-  .private-lobby-option span { gap:1px; }
-  .private-lobby-option b { font-size:8px; }
-  .private-lobby-option small { font-size:7px; }
-  .menu-pilot-form > #join-button { grid-column:1/-1; min-height:35px; height:35px; margin:0; padding:5px 9px; font-size:9px; }
-  .menu-pilot-form > #open-lobbies,.menu-pilot-form > #solo-button,.menu-pilot-form > #open-mode-select {
-    min-width:0; min-height:31px; height:31px; margin:0; padding:4px;
-    grid-template-columns:13px minmax(0,1fr) 7px; gap:3px; font-size:7px; line-height:1.05;
-  }
-  .menu-pilot-form > #open-lobbies { grid-column:1; }
-  .menu-pilot-form > #solo-button { grid-column:2; }
-  .menu-pilot-form > #open-mode-select { grid-column:1/-1; min-height:29px; height:29px; }
-  .menu-pilot-form > #open-lobbies i,.menu-pilot-form > #solo-button i,.menu-pilot-form > #open-mode-select i { font-size:10px; }
-  .menu-pilot-form > .menu-form-hint { display:none; }
-  .menu-pilot-form > .error-line { grid-column:1/-1; font-size:7px; line-height:1.15; min-height:0; margin:0; }
-  .menu-ship-selector {
-    grid-column:1; grid-row:4; min-height:0; height:108px; padding:5px 5px 4px; gap:4px; overflow:hidden;
-  }
-  .menu-ship-heading { min-height:14px; }
-  .menu-ship-heading .menu-section-title { flex-direction:row; align-items:center; gap:6px; margin:0; }
-  .menu-ship-heading .menu-section-title span { font-size:6px; }
-  .menu-ship-heading .menu-section-title b { font-size:8px; }
-  .menu-ship-heading p { display:none; }
-  .ship-cards { flex:1; min-height:0; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; }
-  .ship-card {
-    min-width:0; min-height:0; height:80px; padding:3px 2px;
-    display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:34px minmax(0,1fr) auto;
-    gap:1px; text-align:center; overflow:hidden;
-  }
-  .ship-card canvas { grid-row:1; width:100%; height:34px !important; margin:0; }
-  .ship-card strong { align-self:center; font-size:clamp(6px,1.7vw,7.5px); line-height:1.05; overflow-wrap:anywhere; }
-  .ship-card small { margin:0; font-size:clamp(5px,1.35vw,6px); line-height:1.05; overflow-wrap:anywhere; }
-  .ship-card.selected::after { top:2px; right:2px; font-size:4.5px; }
-  .menu-footer { display:none !important; }
-
-  .game-screen { position:fixed; inset:0; width:100%; height:100dvh; overflow:hidden; touch-action:none; }
-  #game-canvas { position:absolute; inset:0; width:100%; height:100%; }
+/* 0.5.26 — phone HUD follows the landscape reference: status left, radar right,
+   compact top bar, shop centred, flight controls on the lower corners. */
+@media (pointer: coarse) and (max-width: 900px) and (max-height: 520px), (hover: none) and (max-width: 900px) and (max-height: 520px) {
+  .game-screen { overflow: hidden; }
   .top-bar {
-    z-index:24; position:absolute; top:var(--safe-top); left:calc(4px + var(--safe-left)); right:calc(4px + var(--safe-right));
-    width:auto; height:38px; min-height:38px; max-height:38px; padding:3px 5px;
-    display:flex; flex-wrap:nowrap; align-items:center; justify-content:space-between; gap:4px;
-    overflow:hidden;
+    left: 50%; right: auto; top: var(--safe-top); transform: translateX(-50%);
+    width: min(78vw,620px); min-height: 36px; height: 36px; flex-wrap: nowrap;
+    gap: 6px; padding: 2px 8px;
   }
-  .top-bar .game-brand { flex:0 0 auto; gap:3px; font-size:8px; letter-spacing:.04em; }
-  .top-bar .game-brand .mini-mark { font-size:12px; }
-  .top-bar .game-brand i { display:none; }
-  .top-bar .sector-pill { position:static; left:auto; top:auto; transform:none; flex:1 1 auto; min-width:0; height:26px; padding:0 4px; gap:4px; justify-content:center; font-size:6.5px; }
-  .top-bar .sector-pill #sector-name { display:none; }
-  .top-bar .sector-pill b { font-size:8px; letter-spacing:.12em; }
-  .top-bar .sector-pill button { font-size:13px; }
-  .top-bar .top-actions { flex:0 0 auto; gap:3px; font-size:6px; }
-  .top-bar .fps-display,.top-bar .ping-display,.top-bar #player-count { display:none !important; }
-  .mobile-hud-action { display:inline-flex; align-items:center; justify-content:center; min-width:34px; min-height:28px; height:28px; padding:0 5px; font-size:7px; }
-  .top-bar .ghost-button { display:inline-flex; align-items:center; justify-content:center; min-width:39px; min-height:28px; height:28px; padding:0 5px; font-size:6.5px; }
+  .top-bar .game-brand { font-size: 9px; gap: 5px; }
+  .top-bar .game-brand .mini-mark { font-size: 14px; }
+  .top-bar .sector-pill { height: 25px; padding-inline: 6px; font-size: 7px; }
+  .top-bar .top-actions { gap: 5px; font-size: 6px; }
+  .top-bar .top-actions .fps-display { font-size: 6px; }
+  .top-bar .top-actions #ping-display,
+  .top-bar .top-actions #player-count { display: none; }
+  .top-bar .top-actions .ghost-button { padding: 5px 6px; font-size: 6px; }
 
-  .hud-left,.hud-right { z-index:8; top:calc(44px + var(--safe-top)); gap:4px; }
-  .hud-left { left:calc(5px + var(--safe-left)); right:auto; width:min(47vw,174px); }
-  .hud-right { right:calc(5px + var(--safe-right)); left:auto; width:min(35vw,132px); }
-  .hud-card { padding:6px; border-radius:4px; backdrop-filter:blur(4px); }
-  .hud-left .pilot-card { transform:none; transform-origin:top left; }
-  .card-label { margin-bottom:5px; font-size:7px; line-height:1.1; }
-  .card-label span { font-size:6px; }
-  .pilot-name-line { gap:3px; margin-bottom:4px; }
-  .pilot-name-line strong { font-size:9px; }
-  .pilot-name-line span { max-width:76px; padding:2px 3px; font-size:6px; line-height:1.1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .hull-bonus { margin:-1px 0 4px; font-size:5.5px; line-height:1.1; }
-  .meter-label { margin-bottom:2px; font-size:5.7px; line-height:1.05; }
-  .meter { height:4px; margin-bottom:4px; }
-  .safe-zone-status { margin:2px 0 4px; padding:3px; font-size:5.5px; line-height:1.1; }
-  .resources { gap:3px; padding-top:4px; }
-  .resources div { gap:2px; min-width:0; }
-  .resources span { font-size:5px; }
-  .resources b { font-size:8px; overflow-wrap:anywhere; }
-  .hud-right .radar-card { padding:6px; }
-  .hud-right .radar-card .card-label { margin-bottom:4px; font-size:7px; }
-  .hud-right .radar-card .card-label span { font-size:5px; }
-  .hud-right #radar { display:block; width:100%; height:clamp(56px,18vw,76px); }
-  .hud-right .radar-legend { flex-wrap:wrap; gap:2px 4px; font-size:5px; line-height:1; }
-  .leaderboard-card { display:none !important; }
-  .bottom-left { display:none !important; }
+  .hud-left, .hud-right { top: calc(43px + var(--safe-top)); gap: 4px; }
+  .hud-left { left: calc(7px + var(--safe-left)); width: clamp(132px,20vw,178px); }
+  .hud-left .pilot-card { transform: scale(.9); transform-origin: top left; }
+  .hud-right { right: calc(7px + var(--safe-right)); width: clamp(118px,17vw,150px); }
+  .hud-card { padding: 7px 8px; }
+  .hud-right .radar-card { padding: 7px; }
+  .hud-right .radar-card .card-label { font-size: 7px; margin-bottom: 5px; }
+  .hud-right .radar-card .card-label span { font-size: 6px; }
+  .hud-right #radar { height: clamp(58px,16svh,78px); }
+  .hud-right .radar-legend { gap: 4px; font-size: 5px; }
+  .hud-right .leaderboard-card { display: block; padding: 6px 7px; }
+  .hud-right .leaderboard-card .card-label { font-size: 6px; margin-bottom: 4px; }
+  .hud-right #crew-list { font-size: 6px; }
+  .hud-right #crew-list > * { padding-block: 2px; }
 
-  .siege-status {
-    z-index:9; top:calc(44px + min(25svh,148px) + 7px + var(--safe-top));
-    left:50%; right:auto; transform:translateX(-50%); width:min(76vw,310px);
-    padding:5px 7px; border-radius:5px;
-  }
-  .siege-status-head { font-size:7px; gap:4px; }
-  .siege-status-head b { font-size:7px; }
-  .siege-message { margin:3px 0 4px; font-size:7px; line-height:1.1; }
-  .siege-bar-label { font-size:6px; }
-  .siege-bar-label b { font-size:6px; }
-  .siege-bar { height:4px; margin-top:3px; }
-  .siege-boss-wrap { margin-top:4px; }
-
-  /* Hide the desktop hangar card on phones; it is available from the top bar. */
-  .ship-change-panel { display:none; }
-  .game-screen.mobile-hangar-open .ship-change-panel {
-    display:block; z-index:98; top:calc(43px + var(--safe-top)); right:calc(5px + var(--safe-right)); left:auto;
-    width:min(238px,calc(100vw - 14px - var(--safe-left) - var(--safe-right))); padding:8px;
-  }
-  .mobile-hangar-open .ship-change-panel-head { font-size:7px; margin-bottom:4px; }
-  .mobile-hangar-open .ship-change-panel-head b { font-size:8px; }
-  .mobile-hangar-open .ship-change-open { min-height:38px; padding:6px 8px; }
-  .mobile-hangar-open .ship-change-open b { font-size:10px; }
-  .mobile-hangar-open .ship-change-open small { font-size:7px; }
-  .ship-change-picker {
-    z-index:100; top:calc(100% + 5px); bottom:auto; left:auto; right:0;
-    width:min(340px,calc(100vw - 14px)); max-height:48dvh; padding:8px; overflow:auto;
-  }
-  .ship-change-options { grid-template-columns:1fr; gap:4px; }
-  .ship-switch-option { min-height:40px; padding:5px 7px; }
-  .ship-switch-option strong { font-size:8px; }
-  .ship-switch-option small { font-size:7px; }
-
+  .bottom-left, .bottom-right { display: none !important; }
   .station-panel {
-    z-index:12; left:50%; right:auto; transform:translateX(-50%);
-    bottom:calc(112px + var(--safe-bottom)); width:calc(100vw - 12px - var(--safe-left) - var(--safe-right));
-    max-width:480px; max-height:none; height:auto; overflow:visible;
-    padding:5px; border:1px solid rgba(100,220,255,.24); border-radius:5px;
-    background:rgba(5,18,31,.94); box-shadow:0 6px 20px rgba(0,0,0,.32);
+    left: 50%; right: auto; bottom: calc(4px + var(--safe-bottom));
+    width: min(460px,56vw); max-width: calc(100vw - 210px - var(--safe-left) - var(--safe-right));
+    max-height: min(39svh,158px); overflow: auto; padding: 5px 6px 4px;
+    transform: translateX(-50%);
   }
-  .station-actions { grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
-  .station-actions button {
-    min-width:0; min-height:55px; height:55px; grid-template-columns:26px minmax(0,1fr);
-    gap:4px; padding:4px 5px 4px 7px; border-radius:3px; overflow:hidden;
-  }
-  .station-actions button img { width:24px; height:24px; }
-  .station-actions button .action-key { width:14px; height:14px; top:2px; left:2px; font-size:7px; }
-  .station-actions button .upgrade-copy { gap:2px; }
-  .station-actions button .upgrade-copy b { font-size:7.5px; line-height:1.1; }
-  .station-actions button .upgrade-copy small { font-size:6px; line-height:1.1; overflow-wrap:anywhere; }
+  .station-actions { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
+  .station-actions button { min-height: 45px; grid-template-columns: 25px minmax(0,1fr); gap: 4px; padding: 3px 4px; }
+  .station-actions button img { width: 23px; height: 23px; }
+  .station-actions button .action-key { width: 12px; height: 12px; top: 1px; left: 1px; font-size: 6px; }
+  .station-actions button .upgrade-copy { gap: 1px; }
+  .station-actions button .upgrade-copy b { font-size: 7px; }
+  .station-actions button .upgrade-copy small { font-size: 5.5px; line-height: 1.15; }
+  .weapon-tier-legend { display: none; }
+  .station-hint { display: none; }
 
-  /* Chat is a deliberate popover, not a permanent overlap with the aim stick. */
-  .bottom-right { display:none !important; }
-  .game-screen.mobile-chat-open .bottom-right {
-    display:flex !important; position:absolute; z-index:96; top:calc(44px + var(--safe-top)); right:calc(5px + var(--safe-right)); bottom:auto; left:auto;
-    width:min(310px,calc(100vw - 14px - var(--safe-left) - var(--safe-right))); max-height:34dvh;
-    pointer-events:auto; background:rgba(4,16,28,.97); border:1px solid rgba(112,188,220,.38); border-radius:5px;
-    box-shadow:0 10px 28px rgba(0,0,0,.48); overflow:hidden;
-  }
-  .game-screen.mobile-chat-open .chat-box { display:flex; flex-direction:column; min-height:0; }
-  .game-screen.mobile-chat-open .chat-messages { height:min(22dvh,150px); min-height:55px; padding:6px; }
-  .game-screen.mobile-chat-open .chat-line { font-size:8px; }
-  .game-screen.mobile-chat-open #chat-form input { min-height:34px; font-size:10px; padding:7px; }
-  .game-screen.mobile-chat-open #chat-form button { width:38px; min-height:34px; }
+  .touch-stick { width: 76px; height: 76px; }
+  .touch-stick-knob { width: 30px; height: 30px; }
+  .touch-stick small { bottom: 6px; font-size: 5.5px; }
+  .touch-move-stick { left: calc(8px + var(--safe-left)); bottom: calc(8px + var(--safe-bottom)); }
+  .touch-aim-stick { right: calc(76px + var(--safe-right)); bottom: calc(8px + var(--safe-bottom)); width: 76px; height: 76px; }
+  .touch-aim-stick .touch-stick-knob { width: 30px; height: 30px; }
+  .touch-fire-button { right: calc(9px + var(--safe-right)); bottom: calc(16px + var(--safe-bottom)); width: 54px; height: 54px; font-size: 7px; }
+  .touch-stop-button { right: calc(13px + var(--safe-right)); bottom: calc(82px + var(--safe-bottom)); width: 42px; height: 42px; font-size: 6px; }
+  .touch-heading-hint { right: calc(8px + var(--safe-right)); bottom: calc(64px + var(--safe-bottom)); font-size: 5px; }
 
-  .touch-controls { display:block; position:absolute; inset:0; z-index:16; pointer-events:none; touch-action:none; }
-  .touch-stick {
-    width:clamp(78px,23vw,94px); height:clamp(78px,23vw,94px);
-    border-width:1px; pointer-events:auto; touch-action:none; contain:layout paint;
-  }
-  .touch-stick-knob { width:clamp(34px,10vw,40px); height:clamp(34px,10vw,40px); }
-  .touch-stick small { bottom:7px; font-size:6px; }
-  .touch-move-stick { left:calc(10px + var(--safe-left)); right:auto; bottom:calc(12px + var(--safe-bottom)); }
-  .touch-aim-stick { right:calc(88px + var(--safe-right)); left:auto; bottom:calc(12px + var(--safe-bottom)); width:clamp(78px,22vw,90px); height:clamp(78px,22vw,90px); }
-  .touch-aim-stick .touch-stick-knob { width:clamp(32px,9vw,38px); height:clamp(32px,9vw,38px); }
-  .touch-fire-button {
-    z-index:18; right:calc(10px + var(--safe-right)); left:auto; bottom:calc(10px + var(--safe-bottom));
-    width:54px; height:54px; min-width:54px; min-height:54px; font-size:7px;
-  }
-  .touch-stop-button {
-    z-index:18; right:calc(14px + var(--safe-right)); left:auto; bottom:calc(72px + var(--safe-bottom));
-    width:44px; height:44px; min-width:44px; min-height:44px; font-size:6px;
-  }
-  .touch-heading-hint { right:calc(10px + var(--safe-right)); bottom:calc(132px + var(--safe-bottom)); font-size:6px; }
-  .fire-heading-mode .touch-aim-stick { opacity:.15; }
   .game-screen:has(.station-panel:not(.hidden)) .touch-move-stick,
-  .game-screen:has(.station-panel:not(.hidden)) .touch-aim-stick,
-  .game-screen:has(.station-panel:not(.hidden)) .touch-fire-button,
-  .game-screen:has(.station-panel:not(.hidden)) .touch-stop-button { bottom:initial; }
-  .game-screen:has(.station-panel:not(.hidden)) .touch-move-stick,
-  .game-screen:has(.station-panel:not(.hidden)) .touch-aim-stick { bottom:calc(12px + var(--safe-bottom)); }
-  .game-screen:has(.station-panel:not(.hidden)) .touch-fire-button { bottom:calc(10px + var(--safe-bottom)); }
-  .game-screen:has(.station-panel:not(.hidden)) .touch-stop-button { bottom:calc(72px + var(--safe-bottom)); }
-  .toast { width:min(82vw,320px); min-height:36px; padding:8px 10px; font-size:9px; line-height:1.25; }
-  .game-screen #toast { z-index:42; left:50%; right:auto; bottom:calc(112px + var(--safe-bottom)); transform:translateX(-50%); }
-  .game-screen #toast.show { transform:translateX(-50%); }
-  .game-screen .action-notice { z-index:43; top:40%; width:calc(100vw - 28px); padding:10px 12px; font-size:9px; line-height:1.3; }
-  .game-screen .action-notice::before { font-size:6px; margin-bottom:3px; }
-  .game-screen:has(.station-panel:not(.hidden)) #toast { display:none; }
-
-  .ui-editor-panel {
-    z-index:120; top:auto; left:calc(6px + var(--safe-left)); right:calc(6px + var(--safe-right));
-    bottom:calc(6px + var(--safe-bottom)); width:auto; max-width:none;
-    max-height:58dvh; padding:8px; overflow:auto; border-radius:6px;
+  .game-screen:has(.station-panel:not(.hidden)) .touch-aim-stick {
+    bottom: calc(min(36svh,138px) + 10px + var(--safe-bottom));
   }
-  .ui-editor-help { margin:5px 0; font-size:8px; line-height:1.25; }
-  .ui-editor-tools { gap:4px; margin:5px 0; }
-  .ui-editor-tools label { padding:4px 6px; font-size:8px; }
-  .ui-editor-section-title { margin:6px 0 4px; font-size:7px; }
-  .ui-editor-category { margin:0; }
-  .ui-editor-category>summary { padding:5px 7px; }
-  .ui-editor-category>summary small { font-size:7px; }
-  .ui-editor-category-items { gap:3px; padding:0 4px 4px; }
-  .ui-editor-row { grid-template-columns:minmax(0,1fr) 58px; gap:4px; padding:4px; }
-  .ui-editor-row label b { font-size:8px; }
-  .ui-editor-row label small { font-size:6.5px; line-height:1.15; }
-  .ui-editor-row button { min-height:26px; font-size:7px; }
-  .ui-editor-selection { margin-top:6px; padding:6px; }
-  .ui-editor-slider { margin-top:6px; }
-  .ui-editor-slider span { margin-bottom:3px; font-size:8px; }
-  .ui-editor-pixel-tools { margin-top:6px; padding-top:6px; }
-  .ui-editor-actions { grid-template-columns:1fr 1fr; gap:4px; margin-top:6px; }
-  .ui-editor-actions #ui-editor-phone-preset { grid-column:1/-1; min-height:28px; padding:4px; }
-  .ui-editor-actions button { min-height:30px; padding:4px; font-size:7px; }
-  .ui-editor-status { margin:4px 0 0; font-size:7px; }
+  .game-screen:has(.station-panel:not(.hidden)) .touch-fire-button {
+    bottom: calc(min(36svh,138px) + 18px + var(--safe-bottom));
+  }
+  .game-screen:has(.station-panel:not(.hidden)) .touch-stop-button {
+    bottom: calc(min(36svh,138px) + 78px + var(--safe-bottom));
+  }
+  .game-screen:has(.station-panel:not(.hidden)) .touch-heading-hint {
+    bottom: calc(min(36svh,138px) + 70px + var(--safe-bottom));
+  }
 }
 
-/* Landscape phones use the same fixed one-screen approach, but distribute
-   the flight sticks horizontally and keep the station's four actions visible. */
-@media (max-width:900px) and (max-height:520px) {
-  .join-screen { overflow:hidden !important; }
-  .menu-shell {
-    height:100dvh; min-height:0; max-height:100dvh;
-    display:grid; grid-template-columns:minmax(0,1fr);
-    grid-template-rows:36px 34px minmax(0,1fr) 84px;
-    gap:4px; padding:calc(4px + var(--safe-top)) calc(8px + var(--safe-right)) calc(4px + var(--safe-bottom)) calc(8px + var(--safe-left));
-  }
-  .menu-header { height:36px; min-height:0; padding-bottom:3px; }
-  .menu-brand .brand-mark { width:26px; height:26px; font-size:16px; }
-  .menu-brand .brand-orbit { width:25px; height:13px; }
-  .menu-brand .eyebrow { font-size:5px; }
-  .menu-brand h1 { font-size:16px; }
-  .menu-nav { min-height:0; padding:3px; gap:4px; }
-  .menu-nav-button { min-height:27px; height:27px; font-size:7px; }
-  .menu-pilot-panel { min-height:0; padding:5px; }
-  .menu-pilot-form { gap:3px 6px; }
-  .menu-pilot-form .menu-section-title { display:none; }
-  .menu-pilot-form > label:not(.private-lobby-option) { font-size:7px; }
-  .menu-pilot-form > #pilot-name,.menu-pilot-form > #room-code { height:27px; min-height:27px; font-size:9px; }
-  .menu-pilot-form > .private-lobby-option { min-height:22px; padding:2px 6px !important; }
-  .menu-pilot-form > #join-button { height:30px; min-height:30px; font-size:8px; }
-  .menu-pilot-form > #open-lobbies,.menu-pilot-form > #solo-button,.menu-pilot-form > #open-mode-select { height:27px; min-height:27px; font-size:6.5px; }
-  .menu-ship-selector { height:84px; padding:3px 5px; gap:2px; }
-  .menu-ship-heading .menu-section-title span { font-size:5px; }
-  .menu-ship-heading .menu-section-title b { font-size:7px; }
-  .ship-card { height:62px; grid-template-rows:26px 1fr auto; }
-  .ship-card canvas { height:26px !important; }
-  .ship-card strong { font-size:6px; }
-  .ship-card small { font-size:5px; }
-
-  .top-bar { top:var(--safe-top); left:calc(4px + var(--safe-left)); right:calc(4px + var(--safe-right)); height:32px; min-height:32px; max-height:32px; }
-  .top-bar .game-brand { font-size:7px; }
-  .top-bar .mobile-hud-action,.top-bar .ghost-button { min-height:26px; height:26px; }
-  .hud-left,.hud-right { top:calc(38px + var(--safe-top)); }
-  .hud-left { width:clamp(145px,22vw,178px); }
-  .hud-right { width:clamp(118px,18vw,148px); }
-  .hud-card { padding:5px; }
-  .hud-right #radar { height:clamp(44px,14vh,64px); }
-  .pilot-name-line strong { font-size:8px; }
-  .resources b { font-size:7px; }
-  .siege-status { top:calc(132px + var(--safe-top)); width:min(330px,44vw); padding:4px 6px; }
-  .ship-change-panel { display:none; }
-  .game-screen.mobile-hangar-open .ship-change-panel { top:calc(37px + var(--safe-top)); right:calc(5px + var(--safe-right)); width:min(230px,34vw); }
-  .station-panel {
-    bottom:calc(88px + var(--safe-bottom)); width:min(520px,calc(100vw - 180px - var(--safe-left) - var(--safe-right)));
-    padding:4px;
-  }
-  .station-actions { gap:4px; }
-  .station-actions button { height:43px; min-height:43px; grid-template-columns:22px minmax(0,1fr); padding:3px 4px 3px 6px; }
-  .station-actions button img { width:19px; height:19px; }
-  .station-actions button .upgrade-copy b { font-size:7px; }
-  .station-actions button .upgrade-copy small { font-size:5.8px; }
-  .touch-stick { width:74px; height:74px; }
-  .touch-stick-knob { width:31px; height:31px; }
-  .touch-stick small { font-size:5px; bottom:5px; }
-  .touch-move-stick { left:calc(8px + var(--safe-left)); bottom:calc(7px + var(--safe-bottom)); }
-  .touch-aim-stick { right:calc(88px + var(--safe-right)); bottom:calc(7px + var(--safe-bottom)); width:74px; height:74px; }
-  .touch-aim-stick .touch-stick-knob { width:30px; height:30px; }
-  .touch-fire-button { right:calc(8px + var(--safe-right)); bottom:calc(7px + var(--safe-bottom)); width:48px; height:48px; min-width:48px; min-height:48px; }
-  .touch-stop-button { right:calc(10px + var(--safe-right)); bottom:calc(60px + var(--safe-bottom)); width:40px; height:40px; min-width:40px; min-height:40px; }
-  .game-screen:has(.station-panel:not(.hidden)) .touch-move-stick,
-  .game-screen:has(.station-panel:not(.hidden)) .touch-aim-stick { bottom:calc(7px + var(--safe-bottom)); }
-  .game-screen:has(.station-panel:not(.hidden)) .touch-fire-button { bottom:calc(7px + var(--safe-bottom)); }
-  .game-screen:has(.station-panel:not(.hidden)) .touch-stop-button { bottom:calc(60px + var(--safe-bottom)); }
-  .game-screen.mobile-chat-open .bottom-right { max-height:48dvh; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .touch-stick-knob { transition:none !important; }
-}
-
-/* 0.5.26 — final phone accessibility pass. The viewport itself never scrolls;
-   secondary dialogs/popovers may scroll internally when their content requires it. */
-@media (max-width:650px) {
-  html, body, #join-screen, #game-screen { overflow:hidden !important; overscroll-behavior:none; }
-  body { min-height:100dvh; }
-
-  /* Main menu: two-column navigation, readable form controls and a fixed ship row. */
-  .join-screen { position:fixed; inset:0; width:100%; height:100dvh; min-height:0; }
-  .menu-shell {
-    height:100dvh; min-height:0; max-height:100dvh;
-    grid-template-columns:minmax(0,1fr);
-    grid-template-rows:48px 80px minmax(0,1fr) clamp(112px,18dvh,128px);
-    gap:6px;
-    padding:calc(7px + var(--safe-top)) calc(8px + var(--safe-right)) calc(7px + var(--safe-bottom)) calc(8px + var(--safe-left));
-  }
-  .menu-header { grid-column:1; grid-row:1; height:48px; min-height:0; }
-  .menu-nav {
-    grid-column:1; grid-row:2; height:80px; min-height:0;
-    grid-template-columns:repeat(2,minmax(0,1fr));
-    grid-template-rows:repeat(2,minmax(34px,1fr));
-    gap:5px; padding:5px;
-  }
-  .menu-nav .menu-nav-button { min-height:34px; height:100%; grid-template-columns:minmax(0,1fr); justify-items:center; align-content:center; font-size:clamp(8px,2.4vw,10px); line-height:1.15; }
-  .menu-nav .menu-nav-button i,.menu-nav .menu-nav-button b { display:none; }
-  .menu-nav .menu-nav-button:nth-of-type(3) { grid-column:1/-1; }
-  .menu-pilot-panel { grid-column:1; grid-row:3; display:block; min-width:0; min-height:0; height:100%; padding:8px; overflow:hidden !important; }
-  .menu-pilot-form { height:100%; min-height:0; align-content:start; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px 8px; }
-  .menu-pilot-form .menu-section-title { margin:0 0 2px; }
-  .menu-pilot-form .menu-section-title span { font-size:8px; }
-  .menu-pilot-form .menu-section-title b { font-size:10px; }
-  .menu-pilot-form > label:not(.private-lobby-option) { font-size:9px; line-height:1.15; }
-  .menu-pilot-form > #pilot-name,.menu-pilot-form > #room-code { height:38px; min-height:38px; font-size:12px; padding:6px 8px; }
-  .menu-pilot-form > .private-lobby-option { min-height:36px; padding:5px 8px !important; }
-  .private-lobby-option b { font-size:10px; }
-  .private-lobby-option small { font-size:8px; }
-  .menu-pilot-form > #join-button { min-height:42px; height:42px; font-size:11px; }
-  .menu-pilot-form > #open-lobbies,.menu-pilot-form > #solo-button,.menu-pilot-form > #open-mode-select { min-height:38px; height:38px; font-size:9px; }
-  .menu-pilot-form > .error-line { font-size:9px; }
-  .menu-ship-selector { grid-column:1; grid-row:4; height:100%; min-height:0; padding:6px; gap:4px; }
-  .menu-ship-heading { min-height:16px; }
-  .menu-ship-heading .menu-section-title span { font-size:8px; }
-  .menu-ship-heading .menu-section-title b { font-size:9px; }
-  .ship-cards { grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; }
-  .ship-card { height:82px; padding:4px 2px; grid-template-rows:34px minmax(0,1fr) auto; }
-  .ship-card canvas { height:34px !important; }
-  .ship-card strong { font-size:clamp(8px,2.2vw,10px); line-height:1.05; }
-  .ship-card small { font-size:clamp(7px,1.8vw,8px); line-height:1.05; }
-
-  /* Full game viewport and safe-area-aware top bar. */
-  .game-screen { position:fixed; inset:0; width:100vw; height:100dvh; min-height:0; overflow:hidden !important; touch-action:none; }
-  #game-canvas { position:absolute; inset:0; width:100%; height:100%; }
+/* Portrait phones retain the same HUD hierarchy while stacking the shop
+   into a compact bottom drawer so the play area and both sticks stay usable. */
+@media (pointer: coarse) and (max-width: 650px) and (orientation: portrait), (hover: none) and (max-width: 650px) and (orientation: portrait) {
   .top-bar {
-    top:var(--safe-top); left:calc(5px + var(--safe-left)); right:calc(5px + var(--safe-right));
-    width:auto; height:42px; min-height:42px; max-height:42px; padding:3px 6px;
-    display:grid; grid-template-columns:auto minmax(34px,1fr) auto; align-items:center; gap:5px; overflow:hidden;
+    left: calc(5px + var(--safe-left)); right: calc(5px + var(--safe-right));
+    top: var(--safe-top); transform: none; width: auto; min-height: 36px; height: 36px;
+    padding: 3px 6px; gap: 4px;
   }
-  .top-bar .game-brand { font-size:9px; gap:4px; white-space:nowrap; }
-  .top-bar .game-brand .mini-mark { font-size:14px; }
-  .top-bar .sector-pill { min-width:0; height:32px; padding:0 5px; font-size:8px; gap:4px; }
-  .top-bar .sector-pill #sector-name { display:none; }
-  .top-bar .sector-pill b { font-size:9px; letter-spacing:.08em; }
-  .top-bar .sector-pill button { min-width:24px; min-height:28px; font-size:13px; }
-  .top-bar .top-actions { gap:4px; }
-  .top-bar .fps-display,.top-bar .ping-display,.top-bar #player-count { display:none !important; }
-  .mobile-hud-action { min-width:44px; min-height:36px; height:36px; padding:0 6px; font-size:9px; }
-  .top-bar .ghost-button { min-width:44px; min-height:36px; height:36px; padding:0 6px; font-size:8px; }
-
-  /* HUD cards stay in separate left/right columns. */
-  .hud-left,.hud-right { top:calc(50px + var(--safe-top)); gap:5px; z-index:8; }
-  .hud-left { left:calc(6px + var(--safe-left)); right:auto; width:min(44vw,166px); }
-  .hud-right { right:calc(6px + var(--safe-right)); left:auto; width:min(34vw,126px); }
-  .hud-card { padding:7px; border-radius:5px; }
-  .card-label { margin-bottom:5px; font-size:8px; line-height:1.15; }
-  .card-label span { font-size:7px; }
-  .pilot-name-line { gap:4px; margin-bottom:5px; }
-  .pilot-name-line strong { font-size:10px; }
-  .pilot-name-line span { max-width:76px; font-size:8px; }
-  .hull-bonus { font-size:7px; line-height:1.2; margin:0 0 4px; }
-  .meter-label { font-size:7px; margin-bottom:3px; }
-  .meter { height:5px; margin-bottom:5px; }
-  .safe-zone-status { font-size:7px; line-height:1.2; padding:4px; }
-  .resources { gap:4px; padding-top:5px; }
-  .resources span { font-size:7px; }
-  .resources b { font-size:10px; }
-  .hud-right .radar-card { padding:7px; }
-  .hud-right .radar-card .card-label { font-size:8px; }
-  .hud-right #radar { height:clamp(62px,19vw,78px); }
-  .hud-right .radar-legend { gap:3px 5px; font-size:7px; line-height:1.15; }
-  .leaderboard-card,.bottom-left { display:none !important; }
-
-  /* If siege is active, give its compact summary its own strip above the HUD. */
-  .siege-status { top:calc(45px + var(--safe-top)); left:50%; right:auto; transform:translateX(-50%); width:min(88vw,340px); padding:5px 8px; z-index:9; }
-  .siege-status-head { font-size:8px; gap:6px; }
-  .siege-status-head b { font-size:8px; }
-  .siege-message,.siege-boss-wrap { display:none !important; }
-  .siege-bar-label { font-size:7px; }
-  .siege-bar-label b { font-size:7px; }
-  .siege-bar { height:4px; margin-top:3px; }
-  .game-screen:has(#siege-status:not(.hidden)) .hud-left,
-  .game-screen:has(#siege-status:not(.hidden)) .hud-right { top:calc(101px + var(--safe-top)); }
-
-  /* Hangar and chat are one-at-a-time popovers, not permanent overlapping panels. */
-  .ship-change-panel { display:none !important; }
-  .game-screen.mobile-hangar-open .ship-change-panel {
-    display:block !important; position:absolute; z-index:100; top:calc(46px + var(--safe-top)); right:calc(6px + var(--safe-right)); left:auto;
-    width:min(300px,calc(100vw - 16px - var(--safe-left) - var(--safe-right))); max-height:66dvh; padding:10px; overflow:auto;
-  }
-  .mobile-hangar-open .ship-change-panel-head { font-size:10px; }
-  .mobile-hangar-open .ship-change-panel-head b { font-size:11px; }
-  .mobile-hangar-open .ship-change-open { min-height:44px; padding:8px; }
-  .mobile-hangar-open .ship-change-open b { font-size:12px; }
-  .mobile-hangar-open .ship-change-open small { font-size:9px; }
-  .ship-change-picker { z-index:102; top:calc(100% + 6px); right:0; width:min(300px,calc(100vw - 16px)); max-height:42dvh; padding:8px; overflow:auto; }
-  .ship-switch-option { min-height:44px; padding:7px; }
-  .ship-switch-option strong { font-size:10px; }
-  .ship-switch-option small { font-size:8px; }
-  .bottom-right { display:none !important; }
-  .game-screen.mobile-chat-open .bottom-right {
-    display:flex !important; position:absolute; z-index:100; top:calc(46px + var(--safe-top)); right:calc(6px + var(--safe-right)); bottom:auto; left:auto;
-    width:min(320px,calc(100vw - 16px - var(--safe-left) - var(--safe-right))); max-height:54dvh;
-    pointer-events:auto; background:rgba(4,16,28,.98); border:1px solid rgba(112,188,220,.48); border-radius:6px;
-    box-shadow:0 10px 28px rgba(0,0,0,.5); overflow:hidden;
-  }
-  .game-screen.mobile-chat-open .chat-box { display:flex; flex-direction:column; min-height:0; }
-  .game-screen.mobile-chat-open .chat-messages { height:min(34dvh,240px); min-height:90px; padding:8px; overflow-y:auto; overscroll-behavior:contain; }
-  .game-screen.mobile-chat-open .chat-line { font-size:10px; line-height:1.25; }
-  .game-screen.mobile-chat-open #chat-form input { min-height:42px; font-size:12px; padding:8px; }
-  .game-screen.mobile-chat-open #chat-form button { min-width:44px; width:44px; min-height:42px; }
-
-  /* Flight controls: fixed left/right lanes; shop sits above, never over the sticks. */
-  .touch-controls { display:block; position:absolute; inset:0; z-index:16; pointer-events:none; touch-action:none; }
-  .touch-stick {
-    width:clamp(84px,25vw,96px); height:clamp(84px,25vw,96px);
-    border-width:1px; pointer-events:auto; touch-action:none; overscroll-behavior:contain;
-  }
-  .touch-stick-knob { width:clamp(36px,10vw,42px); height:clamp(36px,10vw,42px); }
-  .touch-stick small { bottom:7px; font-size:8px; letter-spacing:.08em; }
-  .touch-move-stick { left:calc(9px + var(--safe-left)); right:auto; bottom:calc(10px + var(--safe-bottom)); }
-  .touch-aim-stick { right:calc(68px + var(--safe-right)); left:auto; bottom:calc(10px + var(--safe-bottom)); width:clamp(82px,23vw,90px); height:clamp(82px,23vw,90px); }
-  .touch-aim-stick .touch-stick-knob { width:clamp(34px,9vw,40px); height:clamp(34px,9vw,40px); }
-  .touch-fire-button { z-index:18; right:calc(9px + var(--safe-right)); left:auto; bottom:calc(10px + var(--safe-bottom)); width:54px; height:54px; min-width:54px; min-height:54px; font-size:9px; }
-  .touch-stop-button { z-index:18; right:calc(14px + var(--safe-right)); left:auto; bottom:calc(70px + var(--safe-bottom)); width:46px; height:46px; min-width:46px; min-height:46px; font-size:8px; }
-  .touch-heading-hint { display:none !important; }
+  .top-bar .game-brand { font-size: 8px; }
+  .top-bar .sector-pill { font-size: 6px; height: 22px; }
+  .top-bar .top-actions { font-size: 5px; gap: 3px; }
+  .top-bar .top-actions #ping-display,
+  .top-bar .top-actions #player-count,
+  .top-bar .top-actions .fps-display { display: none; }
+  .top-bar .top-actions .ghost-button { padding: 4px 5px; font-size: 5px; }
+  .hud-left { top: calc(41px + var(--safe-top)); left: calc(5px + var(--safe-left)); width: min(46vw,180px); }
+  .hud-left .pilot-card { transform: scale(.82); transform-origin: top left; }
+  .hud-right { top: calc(41px + var(--safe-top)); right: calc(5px + var(--safe-right)); width: min(38vw,140px); }
+  .hud-right .radar-card { padding: 6px; }
+  .hud-right .radar-card .card-label { font-size: 6px; margin-bottom: 4px; }
+  .hud-right .radar-card .card-label span { font-size: 5px; }
+  .hud-right #radar { height: clamp(54px,10svh,78px); }
+  .hud-right .radar-legend { font-size: 4.5px; gap: 2px; }
+  .hud-right .leaderboard-card { display: none; }
   .station-panel {
-    z-index:12; left:50%; right:auto; transform:translateX(-50%);
-    bottom:calc(116px + var(--safe-bottom)); width:calc(100vw - 16px - var(--safe-left) - var(--safe-right));
-    max-width:480px; max-height: none; height:auto; overflow:hidden; padding:6px;
-    border:1px solid rgba(100,220,255,.3); border-radius:6px; background:rgba(5,18,31,.97);
-    box-shadow:0 6px 20px rgba(0,0,0,.38);
+    left: 50%; right: auto; bottom: calc(4px + var(--safe-bottom));
+    width: calc(100vw - 12px - var(--safe-left) - var(--safe-right));
+    max-height: min(29svh,230px); overflow: auto; padding: 6px;
+    transform: translateX(-50%);
   }
-  .station-actions { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
-  .station-actions button { min-width:0; min-height:52px; height:52px; grid-template-columns:26px minmax(0,1fr); gap:5px; padding:5px 6px; overflow:hidden; }
-  .station-actions button img { width:24px; height:24px; }
-  .station-actions button .action-key { width:16px; height:16px; font-size:8px; }
-  .station-actions button .upgrade-copy { gap:2px; min-width:0; }
-  .station-actions button .upgrade-copy b { font-size:9px; line-height:1.12; }
-  .station-actions button .upgrade-copy small { font-size:7.5px; line-height:1.15; overflow-wrap:anywhere; }
+  .station-actions { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
+  .station-actions button { min-height: 48px; grid-template-columns: 23px minmax(0,1fr); gap: 3px; padding: 3px; }
+  .station-actions button img { width: 21px; height: 21px; }
+  .station-actions button .upgrade-copy b { font-size: 7px; }
+  .station-actions button .upgrade-copy small { font-size: 5.5px; }
+  .touch-stick { width: 88px; height: 88px; }
+  .touch-stick-knob { width: 34px; height: 34px; }
+  .touch-move-stick { left: calc(9px + var(--safe-left)); bottom: calc(10px + var(--safe-bottom)); }
+  .touch-aim-stick { right: calc(77px + var(--safe-right)); bottom: calc(10px + var(--safe-bottom)); width: 82px; height: 82px; }
+  .touch-aim-stick .touch-stick-knob { width: 32px; height: 32px; }
+  .touch-fire-button { right: calc(10px + var(--safe-right)); bottom: calc(22px + var(--safe-bottom)); width: 58px; height: 58px; }
+  .touch-stop-button { right: calc(17px + var(--safe-right)); bottom: calc(91px + var(--safe-bottom)); width: 44px; height: 44px; }
+  .bottom-left, .bottom-right { display: none !important; }
   .game-screen:has(.station-panel:not(.hidden)) .touch-move-stick,
-  .game-screen:has(.station-panel:not(.hidden)) .touch-aim-stick { bottom:calc(10px + var(--safe-bottom)); }
-  .game-screen:has(.station-panel:not(.hidden)) .touch-fire-button { bottom:calc(10px + var(--safe-bottom)); }
-  .game-screen:has(.station-panel:not(.hidden)) .touch-stop-button { bottom:calc(70px + var(--safe-bottom)); }
-  .game-screen:has(.station-panel:not(.hidden)) #toast { display:none !important; }
-  .game-screen #toast { z-index:45; left:50%; right:auto; bottom:calc(116px + var(--safe-bottom)); transform:translateX(-50%); width:min(82vw,340px); font-size:10px; line-height:1.25; }
-  .game-screen .action-notice { z-index:46; top:44%; width:calc(100vw - 24px); padding:12px; font-size:11px; line-height:1.3; }
-
-  /* The editor may scroll internally; the underlying game viewport never does. */
-  .ui-editor-panel { max-height:58dvh; overflow-y:auto; overscroll-behavior:contain; }
-  .settings-modal { position:fixed; inset:0; overflow:hidden; }
-  .settings-card { max-height:calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom)); overflow-y:auto; overscroll-behavior:contain; }
-}
-
-@media (max-width:380px) and (min-height:521px) {
-  .menu-version-pill { display:none; }
-  .top-bar .game-brand { font-size:8px; }
-  .top-bar .mobile-hud-action,.top-bar .ghost-button { min-width:40px; padding:0 4px; font-size:8px; }
-  .hud-left { width:43vw; }
-  .hud-right { width:33vw; }
-  .resources b { font-size:9px; }
-  .station-actions button .upgrade-copy b { font-size:8px; }
-  .station-actions button .upgrade-copy small { font-size:7px; }
-}
-
-@media (max-width:900px) and (max-height:520px) {
-  html, body, #join-screen, #game-screen { overflow:hidden !important; }
-  .menu-shell {
-    height:100dvh; min-height:0; max-height:100dvh;
-    grid-template-columns:minmax(0,1fr); grid-template-rows:40px 72px minmax(0,1fr) 88px;
-    gap:5px; padding:calc(4px + var(--safe-top)) calc(8px + var(--safe-right)) calc(4px + var(--safe-bottom)) calc(8px + var(--safe-left));
-  }
-  .menu-header { grid-column:1; grid-row:1; height:40px; }
-  .menu-nav { grid-column:1; grid-row:2; height:72px; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(30px,1fr)); }
-  .menu-nav .menu-nav-button { min-height:30px; font-size:8px; }
-  .menu-pilot-panel { grid-column:1; grid-row:3; min-height:0; overflow:hidden !important; }
-  .menu-pilot-form { gap:3px 6px; }
-  .menu-pilot-form > #pilot-name,.menu-pilot-form > #room-code { height:31px; min-height:31px; }
-  .menu-pilot-form > .private-lobby-option { min-height:26px; }
-  .menu-pilot-form > #join-button { min-height:32px; height:32px; }
-  .menu-pilot-form > #open-lobbies,.menu-pilot-form > #solo-button,.menu-pilot-form > #open-mode-select { min-height:28px; height:28px; }
-  .menu-ship-selector { grid-column:1; grid-row:4; height:88px; padding:4px; }
-  .ship-card { height:64px; grid-template-rows:27px 1fr auto; }
-  .ship-card canvas { height:27px !important; }
-
-  .top-bar { height:36px; min-height:36px; max-height:36px; }
-  .top-bar .mobile-hud-action,.top-bar .ghost-button { min-height:32px; height:32px; }
-  .hud-left,.hud-right { top:calc(44px + var(--safe-top)); }
-  .hud-left { width:min(25vw,170px); }
-  .hud-right { width:min(20vw,132px); }
-  .hud-card { padding:5px; }
-  .card-label { font-size:7px; }
-  .pilot-name-line strong { font-size:8px; }
-  .resources span { font-size:6px; }
-  .resources b { font-size:8px; }
-  .hud-right #radar { height:54px; }
-  .hud-right .radar-legend { font-size:6px; }
-  .siege-status { top:calc(43px + var(--safe-top)); width:min(48vw,360px); }
-  .game-screen:has(#siege-status:not(.hidden)) .hud-left,
-  .game-screen:has(#siege-status:not(.hidden)) .hud-right { top:calc(92px + var(--safe-top)); }
-  .station-panel { bottom:calc(82px + var(--safe-bottom)); width:min(64vw,540px); padding:4px; }
-  .station-actions { gap:4px; }
-  .station-actions button { min-height:40px; height:40px; grid-template-columns:20px minmax(0,1fr); padding:3px; }
-  .station-actions button img { width:18px; height:18px; }
-  .station-actions button .upgrade-copy b { font-size:7px; }
-  .station-actions button .upgrade-copy small { font-size:6px; }
-  .touch-stick { width:70px; height:70px; }
-  .touch-stick-knob { width:29px; height:29px; }
-  .touch-move-stick { left:calc(8px + var(--safe-left)); bottom:calc(6px + var(--safe-bottom)); }
-  .touch-aim-stick { right:calc(62px + var(--safe-right)); bottom:calc(6px + var(--safe-bottom)); width:70px; height:70px; }
-  .touch-fire-button { right:calc(7px + var(--safe-right)); bottom:calc(6px + var(--safe-bottom)); width:46px; height:46px; min-width:46px; min-height:46px; }
-  .touch-stop-button { right:calc(10px + var(--safe-right)); bottom:calc(54px + var(--safe-bottom)); width:38px; height:38px; min-width:38px; min-height:38px; }
-  .game-screen:has(.station-panel:not(.hidden)) .touch-move-stick,
-  .game-screen:has(.station-panel:not(.hidden)) .touch-aim-stick { bottom:calc(6px + var(--safe-bottom)); }
-  .game-screen:has(.station-panel:not(.hidden)) .touch-fire-button { bottom:calc(6px + var(--safe-bottom)); }
-  .game-screen:has(.station-panel:not(.hidden)) .touch-stop-button { bottom:calc(54px + var(--safe-bottom)); }
-  .game-screen #toast { bottom:calc(84px + var(--safe-bottom)); }
-  .game-screen.mobile-chat-open .bottom-right { max-height:72dvh; }
-  .game-screen.mobile-chat-open .chat-messages { height:min(42dvh,150px); }
-}
-
-@media (max-width:650px) {
-  .touch-flight-hint {
-    display:block; position:absolute; left:calc(8px + var(--safe-left)); bottom:calc(104px + var(--safe-bottom));
-    z-index:17; max-width:150px; color:rgba(207,239,255,.9); font:800 7px/1.2 ui-monospace,monospace;
-    letter-spacing:.015em; text-shadow:0 1px 3px #000; pointer-events:none; white-space:nowrap;
-  }
-}
-@media (max-width:900px) and (max-height:520px) {
-  .touch-flight-hint { left:calc(8px + var(--safe-left)); bottom:calc(78px + var(--safe-bottom)); font-size:6px; }
-}
-
-@media (max-width:650px) and (max-height:560px) and (min-height:421px) {
-  .menu-shell { grid-template-rows:42px 72px minmax(0,1fr) 100px; gap:4px; }
-  .menu-header { height:42px; }
-  .menu-nav { height:72px; }
-  .menu-pilot-form { gap:3px 7px; }
-  .menu-pilot-form > #pilot-name,.menu-pilot-form > #room-code { height:33px; min-height:33px; }
-  .menu-pilot-form > .private-lobby-option { min-height:30px; }
-  .menu-pilot-form > #join-button { min-height:36px; height:36px; }
-  .menu-pilot-form > #open-lobbies,.menu-pilot-form > #solo-button,.menu-pilot-form > #open-mode-select { min-height:32px; height:32px; }
-  .menu-ship-selector { height:100px; }
-  .ship-card { height:72px; grid-template-rows:29px 1fr auto; }
-  .ship-card canvas { height:29px !important; }
-}
-
-@media (max-width:900px) and (max-height:520px) {
-  .mobile-hud-action { display:inline-flex; align-items:center; justify-content:center; min-width:42px; min-height:32px; height:32px; padding:0 6px; font-size:8px; }
-  .top-bar { display:grid; grid-template-columns:auto minmax(60px,1fr) auto; gap:6px; padding:2px 6px; }
-  .top-bar .game-brand { white-space:nowrap; font-size:8px; }
-  .top-bar .sector-pill { min-width:0; flex:1 1 auto; height:28px; padding:0 5px; }
-  .top-bar .sector-pill b { max-width:110px; overflow:hidden; text-overflow:ellipsis; }
-  .top-bar .top-actions { gap:4px; }
-  .top-bar .ghost-button { min-width:42px; min-height:32px; height:32px; font-size:8px; }
-  .siege-status { top:calc(42px + var(--safe-top)); left:50%; transform:translateX(-50%); width:min(48vw,360px); padding:4px 7px; }
-  .siege-message,.siege-boss-wrap { display:none !important; }
-  .game-screen:has(#siege-status:not(.hidden)) .hud-left,
-  .game-screen:has(#siege-status:not(.hidden)) .hud-right { top:calc(91px + var(--safe-top)); }
-  .hud-left .hull-bonus,.hud-left .safe-zone-status { display:none !important; }
-  .ship-change-panel { display:none !important; }
-  .game-screen.mobile-hangar-open .ship-change-panel {
-    display:block !important; z-index:100; top:calc(42px + var(--safe-top)); right:calc(6px + var(--safe-right)); left:auto;
-    width:min(320px,58vw); max-height:72dvh; overflow:auto;
-  }
-  .bottom-right { display:none !important; }
-  .game-screen.mobile-chat-open .bottom-right {
-    display:flex !important; position:absolute; z-index:100; top:calc(42px + var(--safe-top)); right:calc(6px + var(--safe-right)); bottom:auto; left:auto;
-    width:min(320px,58vw); max-height:72dvh; overflow:hidden; pointer-events:auto;
-    background:rgba(4,16,28,.98); border:1px solid rgba(112,188,220,.48); border-radius:6px;
-  }
-  .game-screen.mobile-chat-open .chat-messages { height:min(46dvh,160px); min-height:70px; overflow-y:auto; overscroll-behavior:contain; }
-  .touch-controls { display:block; position:absolute; inset:0; z-index:16; pointer-events:none; touch-action:none; }
-  .touch-stick { width:70px; height:70px; pointer-events:auto; touch-action:none; }
-  .touch-stick-knob { width:29px; height:29px; }
-  .touch-move-stick { left:calc(8px + var(--safe-left)); bottom:calc(7px + var(--safe-bottom)); }
-  .touch-aim-stick { right:calc(62px + var(--safe-right)); bottom:calc(7px + var(--safe-bottom)); width:70px; height:70px; }
-  .touch-fire-button { right:calc(7px + var(--safe-right)); bottom:calc(7px + var(--safe-bottom)); width:46px; height:46px; min-width:46px; min-height:46px; }
-  .touch-stop-button { right:calc(10px + var(--safe-right)); bottom:calc(54px + var(--safe-bottom)); width:38px; height:38px; min-width:38px; min-height:38px; }
-  .station-panel { bottom:calc(84px + var(--safe-bottom)); width:min(70vw,560px); padding:4px; }
-  .station-actions { grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
-  .station-actions button { display:grid; grid-template-columns:24px minmax(0,1fr); align-items:center; min-height:42px; height:42px; padding:3px 5px; }
-  .station-actions button img { width:21px; height:21px; }
-  .station-actions button .upgrade-copy b { font-size:8px; }
-  .station-actions button .upgrade-copy small { font-size:6.5px; }
-  .touch-flight-hint { left:calc(8px + var(--safe-left)); bottom:calc(78px + var(--safe-bottom)); font-size:6px; }
-}
-
-@media (max-width:650px) {
-  .top-bar .sector-pill b { min-width:0; max-width:34px; overflow:hidden; text-overflow:ellipsis; }
-  .station-actions button { display:grid; grid-template-columns:26px minmax(0,1fr); align-items:center; }
-}
-
-@media (max-width:900px) and (max-height:520px) {
-  .menu-stage,.menu-footer { display:none !important; }
-  .menu-nav {
-    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(28px,1fr));
-    align-content:stretch; gap:4px; padding:4px; overflow:hidden;
-  }
-  .menu-nav .menu-nav-button { min-width:0; min-height:28px; height:100%; padding:3px 6px; justify-items:center; grid-template-columns:minmax(0,1fr); font-size:8px; }
-  .menu-nav .menu-nav-button i,.menu-nav .menu-nav-button b,.menu-nav-divider,.menu-nav-note { display:none !important; }
-  .menu-nav .menu-nav-button:nth-of-type(3) { grid-column:1/-1; }
-  .menu-pilot-panel { display:block; padding:5px 8px; }
-  .menu-pilot-form {
-    display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:min-content;
-    height:100%; min-height:0; align-content:start; gap:3px 7px;
-  }
-  .menu-pilot-form .menu-section-title { grid-column:1/-1; margin:0; }
-  .menu-pilot-form .menu-section-title span { font-size:6px; }
-  .menu-pilot-form .menu-section-title b { font-size:8px; }
-  .menu-pilot-form > label:not(.private-lobby-option) { margin:0; align-self:end; font-size:7px; }
-  .menu-pilot-form > label[for="pilot-name"] { grid-column:1; }
-  .menu-pilot-form > label[for="room-code"] { grid-column:2; }
-  .menu-pilot-form > #pilot-name,.menu-pilot-form > #room-code { height:28px; min-height:28px; margin:0; padding:3px 6px; font-size:9px; }
-  .menu-pilot-form > .private-lobby-option { grid-column:1/-1; min-height:23px; margin:0 !important; padding:2px 6px !important; }
-  .menu-pilot-form > .private-lobby-option small { font-size:6px; }
-  .menu-pilot-form > #join-button { grid-column:1/-1; min-height:29px; height:29px; margin:0; font-size:7px; }
-  .menu-pilot-form > #open-lobbies { grid-column:1; }
-  .menu-pilot-form > #solo-button { grid-column:2; }
-  .menu-pilot-form > #open-lobbies,.menu-pilot-form > #solo-button,.menu-pilot-form > #open-mode-select { min-width:0; min-height:26px; height:26px; margin:0; padding:2px 4px; font-size:6px; }
-  .menu-pilot-form > #open-mode-select { grid-column:1/-1; }
-  .menu-pilot-form > .menu-form-hint,.menu-pilot-form > .error-line { display:none; }
-  .menu-ship-selector { grid-column:1; grid-row:4; }
-  .station-actions button { display:grid; grid-template-columns:24px minmax(0,1fr); align-items:center; }
-  .top-bar .sector-pill b { min-width:0; max-width:110px; overflow:hidden; text-overflow:ellipsis; }
-}
-
-@media (min-width:651px) and (max-width:900px) and (max-height:520px) {
-  .menu-shell { grid-template-rows:40px 34px minmax(0,1fr) 78px; }
-  .menu-nav { height:34px; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:1fr; }
-  .menu-nav .menu-nav-button { min-height:28px; height:100%; font-size:8px; }
-  .menu-nav .menu-nav-button:nth-of-type(3) { grid-column:auto; }
-  .menu-pilot-panel { min-height:0; }
-  .menu-ship-selector { height:78px; }
-  .ship-card { height:56px; grid-template-rows:23px 1fr auto; }
-  .ship-card canvas { height:23px !important; }
-  .hud-left .pilot-card { padding:5px; }
-  .hud-left .card-label { margin-bottom:3px; font-size:6px; }
-  .hud-left .pilot-name-line { margin-bottom:3px; }
-  .hud-left .pilot-name-line strong { font-size:8px; }
-  .hud-left .meter-label { margin-bottom:1px; font-size:6px; }
-  .hud-left .meter { height:3px; margin-bottom:3px; }
-  .hud-left .resources { gap:3px; padding-top:3px; }
-  .hud-left .resources span { font-size:6px; }
-  .hud-left .resources b { font-size:8px; }
-  .station-panel { bottom:calc(104px + var(--safe-bottom)); }
-  .station-actions button { min-height:40px; height:40px; }
-  .touch-stop-button { bottom:calc(58px + var(--safe-bottom)); }
-  .touch-flight-hint { bottom:calc(98px + var(--safe-bottom)); }
-}
-
-@media (max-width:650px) and (max-height:520px) {
-  .menu-shell { grid-template-rows:36px 66px minmax(0,1fr) 78px; gap:4px; padding-top:calc(4px + var(--safe-top)); padding-bottom:calc(4px + var(--safe-bottom)); }
-  .menu-header { height:36px; }
-  .menu-nav { height:66px; grid-template-rows:repeat(2,minmax(28px,1fr)); }
-  .menu-ship-selector { height:78px; }
-  .ship-card { height:56px; grid-template-rows:22px 1fr auto; }
-  .ship-card canvas { height:22px !important; }
-  .station-panel { bottom:calc(98px + var(--safe-bottom)); }
-  .touch-stop-button { bottom:calc(54px + var(--safe-bottom)); }
-  .touch-flight-hint { bottom:calc(92px + var(--safe-bottom)); }
+  .game-screen:has(.station-panel:not(.hidden)) .touch-aim-stick { bottom: calc(min(29svh,220px) + 12px + var(--safe-bottom)); }
+  .game-screen:has(.station-panel:not(.hidden)) .touch-fire-button { bottom: calc(min(29svh,220px) + 20px + var(--safe-bottom)); }
+  .game-screen:has(.station-panel:not(.hidden)) .touch-stop-button { bottom: calc(min(29svh,220px) + 86px + var(--safe-bottom)); }
 }

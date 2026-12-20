@@ -32,7 +32,7 @@ rules.updateArcadeFlight(ship, { up: true, down: false, stop: false }, dt, { thr
 assert.ok(Math.hypot(ship.vx, ship.vy) > 0, 'ship can accelerate again after emergency stop');
 assert.match(client, /stop:'Space'/, 'emergency stop must default to Space');
 assert.match(client, /\['stop','Экстренная остановка'\]/, 'emergency stop must be configurable in controls settings');
-assert.match(client, /stop:\s*Boolean\(keys\.stop\s*\|\|\s*touchInput\.stop\)/, 'client must transmit keyboard and touch stop input');
+assert.match(client, /stop:\s*Boolean\(keys\.stop\s*\|\|\s*\(touchInput\.stop\s*&&\s*!\(keys\.w\s*\|\|\s*keys\.s\s*\|\|\s*keys\.a\s*\|\|\s*keys\.d\)\)\)/, 'client must transmit keyboard and touch stop while allowing keyboard movement on touch-capable devices');
 assert.match(server, /stop:\s*input\.stop\s*===\s*true/, 'server must receive the stop input');
 assert.match(html, /id="touch-stop"/, 'mobile interface must include an emergency stop button');
 assert.match(client, /touchInput\.stop\s*=\s*true/, 'mobile emergency stop button must send stop input');

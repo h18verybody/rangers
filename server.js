@@ -269,7 +269,7 @@ function spawnPlayer(room, name, hullId = 'fast') {
     lastDamageAt: 0, boost: 100, ore: 0,
     credits: 120, kills: 0, mined: 0, deaths: 0, weaponLevel: 1, engineLevel: 1, repairLevel: 0, shipChanges: 0, boosting: false,
     color: hull.color,
-    input: { up: false, down: false, turnLeft: false, turnRight: false, boost: false, stop: false, shoot: false, fireAlongHeading: false, aimAngle: a },
+    input: { up: false, down: false, turnLeft: false, turnRight: false, boost: false, stop: false, moveActive: false, moveAngle: a, moveMagnitude: 0, shoot: false, fireAlongHeading: false, aimAngle: a },
     reverseTargetAngle: null, reverseInputWasDown: false,
     lastSeen: Date.now(), fireAt: 0, respawnAt: 0, dockedAt: null, socket: null,
     notice: room.mode === 'solo' ? 'Одиночный сектор открыт. Уничтожайте пиратов, добывайте руду и улучшайте корабль.' : 'Добро пожаловать в сектор. Держитесь вместе!',
@@ -405,10 +405,10 @@ function updateRoom(room, dt) {
     const hull = SHIP_TYPES[p.hullId] || SHIP_TYPES.fast;
     // Arcade flight: no sideways drift. Reverse input turns the hull through
     // 180 degrees while preserving speed; Space (or its remapped key) stops now.
-    const boostActive = i.boost && p.boost > 0 && i.up && !i.down;
+    const boostActive = i.boost && p.boost > 0 && (i.moveActive ? i.moveMagnitude > 0.9 : (i.up && !i.down));
     const thrust = 235 * hull.stats.thrust * (1 + (p.engineLevel - 1) * 0.11);
     const maxSpeed = (boostActive ? 490 : 340) * hull.stats.speed;
-    GAME_RULES.updateArcadeFlight(p, i, dt, { thrust, maxSpeed });
+    GAME_RULES.updateArcadeFlight(p, i, dt, { thrust, maxSpeed, boostAvailable: p.boost > 0 });
     if (boostActive && !i.stop) p.boost = Math.max(0, p.boost - 32 * dt);
     else p.boost = Math.min(100, p.boost + 13 * dt);
     if (p.shield < p.maxShield && now - p.lastDamageAt > 1800) p.shield = Math.min(p.maxShield, p.shield + 8 * dt);
@@ -829,6 +829,11 @@ wss.on('connection', (ws) => {
         turnRight: input.turnRight === true,
         boost: input.boost === true,
         stop: input.stop === true,
+        moveActive: input.moveActive === true,
+        moveAngle: typeof input.moveAngle === 'number' && Number.isFinite(input.moveAngle)
+          ? clamp(input.moveAngle, -Math.PI * 2, Math.PI * 2) : player.angle,
+        moveMagnitude: typeof input.moveMagnitude === 'number' && Number.isFinite(input.moveMagnitude)
+          ? clamp(input.moveMagnitude, 0, 1) : 0,
         shoot: input.shoot === true,
         fireAlongHeading: input.fireAlongHeading === true,
         aimAngle: typeof input.aimAngle === 'number' && Number.isFinite(input.aimAngle)
