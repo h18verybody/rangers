@@ -1,0 +1,62 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const rules = require('../game-rules.js');
+const ships = require('../ships.js');
+const server = fs.readFileSync(require.resolve('../server.js'), 'utf8');
+const html = fs.readFileSync(require.resolve('../index.html'), 'utf8');
+const game = fs.readFileSync(require.resolve('../game.js'), 'utf8');
+
+assert.equal(rules.shipSwitchCost(0), 10000, 'first hull replacement costs 10,000 ore');
+assert.equal(rules.shipSwitchCost(1), 20000, 'second replacement costs 20,000 ore');
+assert.equal(rules.shipSwitchCost(2), 30000, 'third replacement costs 30,000 ore');
+assert.equal(rules.shipSwitchCost(-5), 10000, 'negative replacement count is clamped');
+
+const player = {
+  hullId: 'fast', color: ships.fast.color, ore: 50000, shipChanges: 0,
+  maxShield: 30, shield: 15, weaponLevel: 5, engineLevel: 4, repairLevel: 20,
+  hp: 61, maxHp: 100
+};
+const first = rules.switchPlayerShip(player, 'pigamar', ships);
+assert.equal(first.ok, true);
+assert.equal(first.cost, 10000);
+assert.equal(player.ore, 40000);
+assert.equal(player.hullId, 'pigamar');
+assert.equal(player.color, ships.pigamar.color);
+assert.equal(player.shipChanges, 1);
+assert.equal(player.maxShield, 35);
+assert.equal(player.shield, 17.5, 'the current shield percentage is preserved across hull classes');
+assert.equal(player.hp, 61, 'current hull damage is not healed by switching');
+assert.equal(player.weaponLevel, 1);
+assert.equal(player.engineLevel, 1);
+assert.equal(player.repairLevel, 0);
+
+const sameShip = rules.switchPlayerShip(player, 'pigamar', ships);
+assert.equal(sameShip.ok, false, 'choosing the same ship does not charge ore');
+assert.equal(player.ore, 40000);
+const invalidShip = rules.switchPlayerShip(player, 'unknown', ships);
+assert.equal(invalidShip.ok, false, 'unknown hull ids are rejected');
+assert.equal(player.ore, 40000);
+
+const second = rules.switchPlayerShip(player, 'aegis', ships);
+assert.equal(second.ok, true);
+assert.equal(second.cost, 20000);
+assert.equal(player.ore, 20000);
+assert.equal(player.shipChanges, 2);
+assert.equal(player.maxShield, 60);
+assert.equal(player.shield, 30);
+
+const poorPlayer = { ...player, hullId: 'aegis', ore: 29999, shipChanges: 2 };
+const rejected = rules.switchPlayerShip(poorPlayer, 'repair', ships);
+assert.equal(rejected.ok, false, 'insufficient ore must not switch the hull');
+assert.equal(poorPlayer.hullId, 'aegis');
+assert.equal(poorPlayer.ore, 29999);
+assert.equal(poorPlayer.shipChanges, 2);
+
+assert.match(server, /'sell', 'repair', 'weapon', 'engine', 'switch-ship'/, 'the authoritative WebSocket action allowlist includes hull switching');
+assert.match(server, /switchPlayerShip\(player, payload\.hullId, SHIP_TYPES\)/, 'the server applies hull changes through shared authoritative rules');
+assert.match(server, /shipChanges: p\.shipChanges \|\| 0/, 'the cumulative change counter is included in snapshots');
+assert.match(html, /id="ship-change-panel"[^>]*data-ui-editable="ship-change"/, 'the switch panel is a draggable HUD element');
+assert.match(game, /action: 'switch-ship', hullId: pendingShipHullId/, 'the client sends only the selected hull id to the server');
+assert.match(game, /function updateShipChangePanel\(/, 'the live HUD displays the progressive ore cost');
+console.log('PASS: authoritative ship switch pricing, upgrade reset, shield ratio, ore validation, HUD and WebSocket action wiring');

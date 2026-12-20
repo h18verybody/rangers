@@ -13,7 +13,7 @@ assert.match(html, /id="ui-editor-snap"/, 'snap-to-grid toggle must exist');
 assert.match(html, /id="ui-editor-scale"/, 'selected frame scale control must exist');
 assert.match(html, /id="ui-editor-font"/, 'selected frame font scale control must exist');
 
-const frames = ['topbar','player','radar','station','chat','controls-hint','siege','action-notice','toast','touch-move','touch-aim','touch-fire','touch-stop'];
+const frames = ['topbar','player','radar','station','chat','controls-hint','siege','action-notice','toast','ship-change','touch-move','touch-aim','touch-fire','touch-stop'];
 for (const frame of frames) assert.match(html, new RegExp(`data-ui-editable="${frame}"`), `editable frame ${frame} must be declared in HTML`);
 
 assert.match(js, /predel-ui-layout-v1/, 'custom layouts must persist in localStorage');
@@ -29,6 +29,9 @@ assert.match(js, /itemDescription/, 'each editable item should expose a human-re
 assert.match(js, /function handleUiEditorPanelPointerDown\(/, 'the editor window must be draggable by its header');
 assert.match(js, /function moveUiEditorPanel\(/, 'editor window dragging must update its position');
 assert.match(js, /profile\.editorPosition = \{ x:/, 'editor window position must be persisted per device profile');
+assert.match(js, /function setSelectedUiPositionPixels\(/, 'the editor must support exact pixel-level positioning');
+assert.match(html, /id="ui-editor-x"/, 'the editor must expose an X position input');
+assert.match(html, /id="ui-editor-y"/, 'the editor must expose a Y position input');
 assert.match(js, /function resetUiLayout\(/, 'reset must restore all profiles to defaults');
 assert.match(js, /function beginUiEditorPreview\(/, 'the editor should open from the main menu without joining a server');
 assert.match(js, /uiEditorPreview \&\& !uiEditMode/, 'preview/edit mode must not send gameplay input to the server');

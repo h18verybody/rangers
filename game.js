@@ -37,6 +37,7 @@ let realtimeSocket = null;
 let intentionalDisconnect = false;
 let chatFocused = false;
 let selectedHull = 'fast';
+let pendingShipHullId = null;
 let canvasW = innerWidth, canvasH = innerHeight;
 let deviceScale = 1;
 // Keep the initial canvas backing scale at 1x for predictable frame time.
@@ -285,7 +286,9 @@ function connectRealtime() {
           lastNoticeSeq = Math.max(lastNoticeSeq, Number(message.noticeSeq) || 0);
           showToast(message.message || 'Готово.');
           if (['weapon', 'repair', 'engine'].includes(message.action)) flashUpgrade(message.action);
+          if (message.action === 'switch-ship') closeShipChangePicker();
         } else {
+          if (message.action === 'switch-ship') $('ship-change-confirm').disabled = false;
           showPurchaseError(message.message || 'Покупка не выполнена.');
         }
       } else if (message.type === 'error') {
@@ -594,6 +597,83 @@ function runStationAction(action) {
   if (!session) return;
   if (!sendRealtime({ type: 'action', action })) showPurchaseError('Нет соединения с игровым сервером. Покупка не отправлена.');
 }
+
+const SHIP_SWITCH_BASE_ORE = 10000;
+const SHIP_SWITCH_STEP_ORE = 10000;
+function clientShipSwitchCost(shipChanges) {
+  return SHIP_SWITCH_BASE_ORE + Math.max(0, Math.floor(Number(shipChanges) || 0)) * SHIP_SWITCH_STEP_ORE;
+}
+function formatOre(value) { return Math.max(0, Math.floor(Number(value) || 0)).toLocaleString('ru-RU'); }
+function closeShipChangePicker() {
+  $('ship-change-picker').classList.add('hidden');
+  $('ship-change-open').setAttribute('aria-expanded', 'false');
+  $('ship-change-confirm').disabled = true;
+  pendingShipHullId = null;
+  $('ship-change-options').querySelectorAll('[data-switch-hull]').forEach(button => button.classList.remove('selected'));
+}
+function refreshShipChangePicker() {
+  const me = selfPlayer();
+  const picker = $('ship-change-picker');
+  if (!me || picker.classList.contains('hidden')) return;
+  const cost = clientShipSwitchCost(me.shipChanges);
+  $('ship-change-picker-cost').textContent = `Стоимость: ${formatOre(cost)} ед. руды · у вас ${formatOre(me.ore)}`;
+  const enoughOre = Number(me.ore) >= cost;
+  const targetExists = pendingShipHullId && SHIPS[pendingShipHullId] && pendingShipHullId !== me.hullId;
+  $('ship-change-confirm').disabled = !targetExists || !enoughOre;
+}
+function renderShipChangeOptions() {
+  const me = selfPlayer();
+  if (!me) return;
+  const container = $('ship-change-options');
+  container.innerHTML = Object.values(SHIPS).map(ship => {
+    const current = ship.id === me.hullId;
+    return `<button type="button" class="ship-switch-option${current ? ' current' : ''}" data-switch-hull="${ship.id}" ${current ? 'disabled' : ''}>
+      <span><b>${escapeHtml(ship.className)}</b><strong>${escapeHtml(ship.name)}</strong><small>${escapeHtml(ship.bonus)}</small></span>
+      <em>${current ? 'ТЕКУЩИЙ' : 'ВЫБРАТЬ'}</em>
+    </button>`;
+  }).join('');
+  container.querySelectorAll('[data-switch-hull]').forEach(button => button.addEventListener('click', () => {
+    if (button.disabled) return;
+    pendingShipHullId = button.dataset.switchHull;
+    container.querySelectorAll('[data-switch-hull]').forEach(option => option.classList.toggle('selected', option === button));
+    refreshShipChangePicker();
+  }));
+  refreshShipChangePicker();
+}
+function openShipChangePicker() {
+  const me = selfPlayer();
+  if (!session || !me) return;
+  if (me.hp <= 0) { showPurchaseError('Сначала дождитесь восстановления корабля.'); return; }
+  if (!state?.me?.docked) { showPurchaseError('Для смены корабля подлетите к ближайшей станции.'); return; }
+  pendingShipHullId = null;
+  renderShipChangeOptions();
+  $('ship-change-picker').classList.remove('hidden');
+  $('ship-change-open').setAttribute('aria-expanded', 'true');
+}
+function updateShipChangePanel(me, dockedStation) {
+  const cost = clientShipSwitchCost(me.shipChanges);
+  $('ship-change-cost').textContent = `${formatOre(cost)} РУДЫ`;
+  if (me.hp <= 0) $('ship-change-hint').textContent = 'Недоступно: корабль повреждён';
+  else if (!dockedStation) $('ship-change-hint').textContent = 'Подлетите ближе к станции';
+  else if (me.ore < cost) $('ship-change-hint').textContent = `Не хватает руды · есть ${formatOre(me.ore)}`;
+  else $('ship-change-hint').textContent = 'У станции · улучшения сбросятся';
+  $('ship-change-open').disabled = me.hp <= 0;
+  refreshShipChangePicker();
+}
+
+$('ship-change-open').addEventListener('click', openShipChangePicker);
+$('ship-change-close').addEventListener('click', closeShipChangePicker);
+$('ship-change-cancel').addEventListener('click', closeShipChangePicker);
+$('ship-change-confirm').addEventListener('click', () => {
+  if (!session || !pendingShipHullId) return;
+  $('ship-change-confirm').disabled = true;
+  $('ship-change-picker-cost').textContent = 'Отправляем запрос серверу…';
+  if (!sendRealtime({ type: 'action', action: 'switch-ship', hullId: pendingShipHullId })) {
+    $('ship-change-confirm').disabled = false;
+    showPurchaseError('Нет соединения с игровым сервером. Смена не отправлена.');
+  }
+});
+
 for (const button of document.querySelectorAll('[data-action]')) {
   button.addEventListener('click', () => runStationAction(button.dataset.action));
 }
@@ -607,6 +687,7 @@ function bindingForCode(code) {
   return Object.keys(keybinds).find((id) => keybinds[id] === code);
 }
 window.addEventListener('keydown', (e) => {
+  if (uiEditMode) return;
   if (listeningBinding || isTextEntryTarget(e.target) || isTextEntryTarget(document.activeElement)) return;
   if (gameScreen.classList.contains('hidden')) return;
   const action = bindingForCode(e.code);
@@ -845,6 +926,7 @@ function renderHud() {
   $('safe-zone-status').textContent = state.siege ? 'ОСАДА ГЕЛИОСА · ЗАЩИТИТЕ БАЗУ' : (safe ? 'ЗАЩИТА БАЗЫ АКТИВНА · ОРУЖИЕ ОТКЛЮЧЕНО' : 'ВНЕ СЕЙФ-ЗОНЫ · ОПАСНОСТЬ');
   $('safe-zone-status').classList.toggle('outside', !safe && !state.siege);
   $('ship-state').textContent = me.hp <= 0 ? 'ПОВРЕЖДЁН' : state.siege ? 'ОСАДА' : safe ? 'СЕЙФ-ЗОНА' : dockedStation ? 'У СТАНЦИИ' : 'В ПОЛЁТЕ';
+  updateShipChangePanel(me, dockedStation);
   if (dockedStation) $('station-title').textContent = dockedStation.name;
   $('station-title').textContent = dockedStation?.base ? 'БАЗА ГЕЛИОС' : (dockedStation?.name || 'СТАНЦИЯ');
   const tierColor = weaponTierColor(me.weaponLevel);
@@ -1720,6 +1802,7 @@ const UI_EDITOR_ITEMS = [
   ['topbar', 'Верхняя панель', 'hud', 'Сектор, режим игры, число пилотов и быстрые действия.'],
   ['player', 'Состояние корабля', 'hud', 'Позывной, корпус, щиты, прочность, энергия и ресурсы.'],
   ['radar', 'Радар и экипаж', 'hud', 'Карта ближайших объектов и список пилотов команды.'],
+  ['ship-change', 'Смена корабля', 'hud', 'Панель переоснащения у станции: стоимость в руде, выбор корпуса и сброс улучшений.'],
   ['station', 'Покупка улучшений', 'hud', 'Окно станции с покупкой улучшений корабля.'],
   ['siege', 'Статус осады', 'hud', 'Текущая волна, состояние базы и прогресс обороны Гелиоса.'],
   ['controls-hint', 'Подсказка управления', 'controls', 'Краткая шпаргалка по клавишам и действиям на текущем устройстве.'],
@@ -1872,11 +1955,67 @@ function selectUiFrame(id) {
   }
   $('ui-editor-scale').disabled = false;
   $('ui-editor-font').disabled = false;
+  $('ui-editor-x').disabled = false;
+  $('ui-editor-y').disabled = false;
   $('ui-editor-scale').value = String(Math.round((config.scale || 1) * 100));
   $('ui-editor-font').value = String(Math.round((config.fontScale || 1) * 100));
   $('ui-editor-scale-value').textContent = `${$('ui-editor-scale').value}%`;
   $('ui-editor-font-value').textContent = `${$('ui-editor-font').value}%`;
+  syncUiPixelInputs();
   document.querySelectorAll('.ui-editor-row').forEach(row => row.classList.toggle('selected', row.dataset.uiRow === id));
+}
+function syncUiPixelInputs() {
+  if (!selectedUiFrameId) return;
+  const element = uiElement(selectedUiFrameId);
+  if (!element) return;
+  const { container, rect } = uiFrameRect(element);
+  $('ui-editor-x').value = String(Math.max(0, Math.round(rect.left - container.left)));
+  $('ui-editor-y').value = String(Math.max(0, Math.round(rect.top - container.top)));
+}
+function setSelectedUiPositionPixels(x, y) {
+  if (!selectedUiFrameId) return false;
+  const element = uiElement(selectedUiFrameId);
+  if (!element) return false;
+  const { container, rect } = uiFrameRect(element);
+  const maxX = Math.max(0, container.width - rect.width);
+  const maxY = Math.max(0, container.height - rect.height);
+  const targetX = Math.max(0, Math.min(maxX, Math.round(Number(x) || 0)));
+  const targetY = Math.max(0, Math.min(maxY, Math.round(Number(y) || 0)));
+  const config = uiProfileConfig().elements[selectedUiFrameId] ||= {};
+  // CSS zoom scales the element's rendered dimensions, but absolute offsets
+  // remain relative to the parent containing block. Keep coordinates in the
+  // same CSS-pixel space regardless of the selected element's zoom factor.
+  const positionWidth = Math.max(1, container.width);
+  const positionHeight = Math.max(1, container.height);
+  config.x = Math.max(0, Math.min(1, targetX / positionWidth));
+  config.y = Math.max(0, Math.min(1, targetY / positionHeight));
+  applyUiElementConfig(selectedUiFrameId);
+  // Correct against measured geometry for fractional layout rounding.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const measured = uiFrameRect(element);
+    const actualX = measured.rect.left - measured.container.left;
+    const actualY = measured.rect.top - measured.container.top;
+    const errorX = targetX - actualX;
+    const errorY = targetY - actualY;
+    if (Math.abs(errorX) < 0.25 && Math.abs(errorY) < 0.25) break;
+    config.x = Math.max(0, Math.min(1, config.x + errorX / positionWidth));
+    config.y = Math.max(0, Math.min(1, config.y + errorY / positionHeight));
+    applyUiElementConfig(selectedUiFrameId);
+  }
+  saveUiLayout();
+  syncUiPixelInputs();
+  $('ui-editor-status').textContent = `Положение: X ${$('ui-editor-x').value} px · Y ${$('ui-editor-y').value} px.`;
+  return true;
+}
+function nudgeSelectedUiByPixels(dx, dy) {
+  if (!selectedUiFrameId) return false;
+  const element = uiElement(selectedUiFrameId);
+  if (!element) return false;
+  const { container, rect } = uiFrameRect(element);
+  return setSelectedUiPositionPixels(
+    Math.round(rect.left - container.left) + dx,
+    Math.round(rect.top - container.top) + dy
+  );
 }
 function renderUiEditorElements() {
   const container = $('ui-editor-elements');
@@ -1913,7 +2052,7 @@ function createUiEditorPreviewState() {
     id: 'ui-preview-pilot', name: 'Пилот', hullId: hull, x: 1600, y: 1200, vx: 0, vy: 0, angle: -Math.PI / 2,
     hp: 87, maxHp: 100, shield: 24, maxShield: 30, boost: 72, ore: 18, credits: 1240, kills: 12,
     color: (SHIPS[hull] || SHIPS.fast).color, weaponLevel: 3, engineLevel: 2, repairLevel: 4,
-    deaths: 0, respawnIn: 0, score: 1200, boosting: false
+    deaths: 0, respawnIn: 0, score: 1200, boosting: false, shipChanges: 0
   };
   const stations = [
     { id: 'helios', name: 'БАЗА ГЕЛИОС', x: 1600, y: 1200, color: '#70d7ff', base: true },
@@ -1932,7 +2071,7 @@ function createUiEditorPreviewState() {
   return {
     room: 'PREVIEW', mode: 'siege', maxPlayers: 8, world: { width: 3200, height: 2400 }, serverTime: Date.now(),
     wave: 7, settings: { mobDamage: 0, mobHp: 0, reward: 0 }, safeZone: null,
-    players: [player], enemies, asteroids, bullets: [], stations, playerCount: 1,
+    players: [player], me: { id: player.id, docked: true, notice: '', noticeSeq: 0 }, enemies, asteroids, bullets: [], stations, playerCount: 1,
     siege: { wave: 7, totalWaves: 15, phase: 'wave', spawnRemaining: 3, spawnTotal: 12, baseHp: 2470, baseMaxHp: 3200, bossHp: 0, bossMaxHp: 0, outcome: null }
   };
 }
@@ -2015,7 +2154,9 @@ function resetUiLayout() {
   $('ui-editor-grid').checked = true; $('ui-editor-snap').checked = true;
   $('ui-editor-selected-name').textContent = 'Выбери панель на экране';
   $('ui-editor-scale').disabled = true; $('ui-editor-font').disabled = true;
+  $('ui-editor-x').disabled = true; $('ui-editor-y').disabled = true;
   $('ui-editor-scale').value = '100'; $('ui-editor-font').value = '100';
+  $('ui-editor-x').value = '0'; $('ui-editor-y').value = '0';
   $('ui-editor-scale-value').textContent = '100%'; $('ui-editor-font-value').textContent = '100%';
   saveUiLayout();
   renderUiEditorElements();
@@ -2043,7 +2184,8 @@ function clampUiPosition(element, config, xPx, yPx, containerRect) {
       for (const candidate of candidatesY) if (Math.abs(yPx - candidate) < 12) { yPx = candidate; break; }
     }
   }
-  xPx = Math.max(0, Math.min(maxX, xPx)); yPx = Math.max(0, Math.min(maxY, yPx));
+  xPx = Math.round(Math.max(0, Math.min(maxX, xPx)));
+  yPx = Math.round(Math.max(0, Math.min(maxY, yPx)));
   config.x = xPx / Math.max(1, containerRect.width);
   config.y = yPx / Math.max(1, containerRect.height);
 }
@@ -2115,6 +2257,7 @@ function handleUiEditorPointerMove(event) {
   const config = uiProfileConfig().elements[drag.id] || (uiProfileConfig().elements[drag.id] = {});
   clampUiPosition(drag.element, config, drag.left + event.clientX - drag.startX, drag.top + event.clientY - drag.startY, drag.container);
   applyUiElementConfig(drag.id);
+  if (selectedUiFrameId === drag.id) syncUiPixelInputs();
   saveUiLayout();
 }
 function finishUiEditorDrag(event) {
@@ -2158,12 +2301,36 @@ $('ui-editor-font').addEventListener('input', () => {
   config.fontScale = value / 100;
   applyUiElementConfig(selectedUiFrameId); saveUiLayout();
 });
+for (const axis of ['x', 'y']) {
+  $(`ui-editor-${axis}`).addEventListener('change', () => {
+    if (!selectedUiFrameId) return;
+    const element = uiElement(selectedUiFrameId);
+    const { container, rect } = uiFrameRect(element);
+    const currentX = Math.round(rect.left - container.left);
+    const currentY = Math.round(rect.top - container.top);
+    const value = Number($(`ui-editor-${axis}`).value);
+    setSelectedUiPositionPixels(axis === 'x' ? value : currentX, axis === 'y' ? value : currentY);
+  });
+}
+document.querySelectorAll('[data-ui-nudge]').forEach(button => button.addEventListener('click', () => {
+  const [dx, dy] = button.dataset.uiNudge.split(',').map(Number);
+  nudgeSelectedUiByPixels(dx, dy);
+}));
 gameScreen.addEventListener('pointerdown', handleUiEditorPointerDown, true);
 document.addEventListener('pointermove', handleUiEditorPointerMove, true);
 document.addEventListener('pointerup', finishUiEditorDrag, true);
 document.addEventListener('pointercancel', finishUiEditorDrag, true);
 window.addEventListener('keydown', (event) => {
   if (uiEditMode && event.code === 'Escape') { event.preventDefault(); closeInterfaceEditor(); }
+  if (!uiEditMode || !selectedUiFrameId || isTextEntryTarget(event.target) || isTextEntryTarget(document.activeElement)) return;
+  const directions = {
+    ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]
+  };
+  const direction = directions[event.key];
+  if (!direction) return;
+  event.preventDefault();
+  const multiplier = event.shiftKey ? 10 : 1;
+  nudgeSelectedUiByPixels(direction[0] * multiplier, direction[1] * multiplier);
 });
 window.addEventListener('resize', () => {
   if (getUiProfile() !== activeUiProfile) {

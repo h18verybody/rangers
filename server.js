@@ -267,7 +267,7 @@ function spawnPlayer(room, name, hullId = 'fast') {
     id, name, hullId: hull.id, x: station.x + Math.cos(a) * spawnRadius, y: station.y + Math.sin(a) * spawnRadius,
     vx: 0, vy: 0, angle: a, turnVelocity: 0, hp: 100, maxHp: 100, shield: hull.stats.maxShield, maxShield: hull.stats.maxShield,
     lastDamageAt: 0, boost: 100, ore: 0,
-    credits: 120, kills: 0, mined: 0, deaths: 0, weaponLevel: 1, engineLevel: 1, repairLevel: 0, boosting: false,
+    credits: 120, kills: 0, mined: 0, deaths: 0, weaponLevel: 1, engineLevel: 1, repairLevel: 0, shipChanges: 0, boosting: false,
     color: hull.color,
     input: { up: false, down: false, turnLeft: false, turnRight: false, boost: false, stop: false, shoot: false, fireAlongHeading: false, aimAngle: a },
     reverseTargetAngle: null, reverseInputWasDown: false,
@@ -302,9 +302,17 @@ function nearestStation(room, player) {
   return best && bestD <= reach * reach ? best : null;
 }
 
-function performAction(room, player, action) {
+function performAction(room, player, action, payload = {}) {
   const station = nearestStation(room, player);
   if (!station) return { ok: false, message: 'Подлетите ближе к станции (170 м), чтобы использовать сервисы.' };
+  if (action === 'switch-ship') {
+    if (player.hp <= 0) return { ok: false, message: 'Нельзя менять корабль до восстановления корпуса.' };
+    const switched = GAME_RULES.switchPlayerShip(player, payload.hullId, SHIP_TYPES);
+    if (!switched.ok) return switched;
+    const hull = switched.hull;
+    setNotice(player, `Корабль сменён: ${hull.className}. Потрачено ${switched.cost.toLocaleString('ru-RU')} ед. руды. Все улучшения сброшены.`);
+    return { ok: true, message: player.notice, cost: switched.cost, shipChanges: switched.shipChanges, hullId: hull.id };
+  }
   if (action === 'sell') {
     if (!player.ore) return { ok: false, message: 'В трюме пока нет руды.' };
     const amount = player.ore;
@@ -626,7 +634,7 @@ function getRoomSnapshot(room) {
     players: Array.from(room.players.values()).map(p => ({
       id: p.id, name: p.name, hullId: p.hullId, x: p.x, y: p.y, vx: p.vx, vy: p.vy, angle: p.angle,
       hp: p.hp, maxHp: p.maxHp, shield: p.shield, maxShield: p.maxShield, boost: p.boost, ore: p.ore, credits: p.credits,
-      kills: p.kills, color: p.color, weaponLevel: p.weaponLevel, engineLevel: p.engineLevel, repairLevel: p.repairLevel || 0, boosting: p.boosting === true,
+      kills: p.kills, color: p.color, weaponLevel: p.weaponLevel, engineLevel: p.engineLevel, repairLevel: p.repairLevel || 0, shipChanges: p.shipChanges || 0, boosting: p.boosting === true,
       score: p.score, deaths: p.deaths, respawnIn: p.hp <= 0 ? Math.max(0, p.respawnAt - Date.now()) : 0
     })),
     enemies: room.enemies.map(e => ({ id: e.id, type: e.type, x: e.x, y: e.y, vx: e.vx, vy: e.vy, angle: e.angle, hp: e.hp, maxHp: e.maxHp, radius: e.radius })),
@@ -831,11 +839,11 @@ wss.on('connection', (ws) => {
 
     if (message.type === 'action') {
       const action = typeof message.action === 'string' ? message.action : '';
-      if (!['sell', 'repair', 'weapon', 'engine'].includes(action)) {
+      if (!['sell', 'repair', 'weapon', 'engine', 'switch-ship'].includes(action)) {
         wsSend(ws, { type: 'action_result', action, ok: false, message: 'Неизвестная команда.' });
         return;
       }
-      const result = performAction(room, player, action);
+      const result = performAction(room, player, action, { hullId: typeof message.hullId === 'string' ? message.hullId : '' });
       wsSend(ws, { type: 'action_result', action, ...result, noticeSeq: player.noticeSeq || 0 });
       return;
     }

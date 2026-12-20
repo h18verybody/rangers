@@ -4,6 +4,8 @@ const MAX_REPAIR_LEVEL = 50;
 const REPAIR_BASE_COST = 100;
 const REPAIR_COST_STEP = 40;
 const REPAIR_PER_LEVEL = 0.5;
+const SHIP_SWITCH_BASE_ORE = 10000;
+const SHIP_SWITCH_STEP_ORE = 10000;
 
 function clampRepairLevel(value) {
   const n = Number(value);
@@ -19,6 +21,53 @@ function repairRate(player, hull) {
   const level = clampRepairLevel(player && player.repairLevel);
   const hullBonus = Number(hull && hull.stats && hull.stats.repairRate) || 0;
   return Math.max(0, hullBonus + level * REPAIR_PER_LEVEL);
+}
+
+/**
+ * Ship replacement gets progressively more expensive: the first change costs
+ * 10,000 ore, the second 20,000, the third 30,000, and so on. The count is
+ * server-owned and belongs to the current room session.
+ */
+function shipSwitchCost(shipChanges) {
+  const completed = Number.isFinite(Number(shipChanges)) ? Math.max(0, Math.floor(Number(shipChanges))) : 0;
+  return SHIP_SWITCH_BASE_ORE + completed * SHIP_SWITCH_STEP_ORE;
+}
+
+/** Apply an authoritative, station-gated hull replacement to a player. */
+function switchPlayerShip(player, targetHullId, shipTypes) {
+  if (!player || !shipTypes || typeof shipTypes !== 'object') {
+    return { ok: false, message: 'Не удалось определить корабль.' };
+  }
+  const target = shipTypes[targetHullId];
+  if (!target || target.id !== targetHullId) {
+    return { ok: false, message: 'Неизвестный тип корабля.' };
+  }
+  if (player.hullId === targetHullId) {
+    return { ok: false, message: 'Этот корабль уже выбран.' };
+  }
+
+  const changes = Number.isFinite(Number(player.shipChanges)) ? Math.max(0, Math.floor(Number(player.shipChanges))) : 0;
+  const cost = shipSwitchCost(changes);
+  const ore = Math.max(0, Number(player.ore) || 0);
+  if (ore < cost) {
+    return { ok: false, message: `Смена корабля стоит ${cost.toLocaleString('ru-RU')} ед. руды. Недостаточно руды.` , cost };
+  }
+
+  const previousMaxShield = Math.max(1, Number(player.maxShield) || 1);
+  const shieldRatio = Math.max(0, Math.min(1, (Number(player.shield) || 0) / previousMaxShield));
+  player.ore = ore - cost;
+  player.hullId = targetHullId;
+  player.color = target.color;
+  player.maxShield = Math.max(1, Number(target.stats?.maxShield) || 30);
+  player.shield = Math.round(player.maxShield * shieldRatio * 100) / 100;
+
+  // Every station upgrade is removed by a hull replacement.
+  player.weaponLevel = 1;
+  player.engineLevel = 1;
+  player.repairLevel = 0;
+  player.shipChanges = changes + 1;
+
+  return { ok: true, cost, shipChanges: player.shipChanges, hull: target };
 }
 
 function smoothTurnVelocity(currentVelocity, direction, dt) {
@@ -98,5 +147,7 @@ function updateArcadeFlight(player, input, dt, options = {}) {
 
 module.exports = {
   MAX_REPAIR_LEVEL, REPAIR_PER_LEVEL,
-  clampRepairLevel, repairUpgradeCost, repairRate, smoothTurnVelocity, wrapAngle, updateArcadeFlight
+  SHIP_SWITCH_BASE_ORE, SHIP_SWITCH_STEP_ORE,
+  clampRepairLevel, repairUpgradeCost, repairRate, shipSwitchCost, switchPlayerShip,
+  smoothTurnVelocity, wrapAngle, updateArcadeFlight
 };
