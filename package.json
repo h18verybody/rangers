@@ -1,8 +1,8 @@
 {
   "name": "predel-space-rangers",
-  "version": "0.5.30",
+  "version": "0.5.32",
   "private": true,
-  "description": "Predel: mobile ship selection and game mode dialogs",
+  "description": "Predel: mobile system notices, cross-device HUD profiles and expanded interface editor",
   "engines": {
     "node": ">=18"
   },

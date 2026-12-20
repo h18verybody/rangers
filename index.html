@@ -36,7 +36,7 @@
           </div>
         </div>
         <div class="menu-header-status"><span class="live-dot"></span> СВОБОДНЫЙ КОСМОС <i>·</i> SOLO / CO-OP ДО 8 ПИЛОТОВ</div>
-        <div class="menu-version-pill">0.5.30 <span>MOBILE HANGAR UI</span></div>
+        <div class="menu-version-pill">0.5.32 <span>HUD EDITOR UPDATE</span></div>
       </header>
 
       <nav class="menu-nav" aria-label="Главное меню">
@@ -83,7 +83,7 @@
         <div class="menu-ship-heading"><div class="menu-section-title"><span>АНГАР · ДОК 07</span><b>ВЫБЕРИ КОРАБЛЬ ДЛЯ ВЫЛЕТА</b></div><p>Пять корпусов · пять стилей боя</p></div>
         <div id="ship-cards" class="ship-cards" aria-label="Выбор корпуса"></div>
       </section>
-      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.30</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.32</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
     </div>
     <div id="lobbies-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="lobbies-title">
       <div class="settings-backdrop" data-close-lobbies></div>
@@ -177,7 +177,7 @@
     <div class="top-bar" data-ui-editable="topbar" data-ui-label="Верхняя панель">
       <div class="game-brand"><span class="mini-mark">✦</span><span>ПРЕДЕЛ <i>/ рейнджеры</i></span></div>
       <div class="sector-pill"><span class="live-dot"></span><span id="sector-name">СЕКТОР</span><b id="room-code-display">-----</b><button id="copy-room" title="Скопировать код комнаты">⧉</button></div>
-      <div class="top-actions"><span id="fps-display" class="fps-display">60 FPS</span><span id="ping-display" class="ping-display">— MS</span><span id="player-count">1 / 8 ПИЛОТОВ</span><button id="leave-button" class="ghost-button">Покинуть сектор ↗</button></div>
+      <div class="top-actions"><span id="fps-display" class="fps-display">60 FPS</span><span id="ping-display" class="ping-display">— MS</span><span id="player-count">1 / 8 ПИЛОТОВ</span><button id="ship-change-mobile-open" class="ghost-button mobile-ship-change-open" data-ui-editable="hangar-button" data-ui-label="Кнопка ангара" type="button" aria-label="Открыть ангар и сменить корабль">✦ АНГАР</button><button id="leave-button" class="ghost-button">Покинуть сектор ↗</button></div>
     </div>
 
     <section id="siege-status" class="siege-status hidden" data-ui-editable="siege" data-ui-label="Статус осады" aria-live="polite" aria-label="Статус обороны Гелиоса">
@@ -211,13 +211,13 @@
       <button id="ship-change-open" class="ship-change-open" type="button" aria-expanded="false" aria-controls="ship-change-picker">
         <span><b>Сменить корабль</b><small id="ship-change-hint">У станции · улучшения сбросятся</small></span><i>↗</i>
       </button>
-      <div id="ship-change-picker" class="ship-change-picker hidden" role="dialog" aria-label="Выбор нового корабля">
-        <header><div><b>ВЫБОР КОРПУСА</b><small id="ship-change-picker-cost">Стоимость: 10 000 ед. руды</small></div><button id="ship-change-close" type="button" aria-label="Закрыть выбор корабля">×</button></header>
-        <p>Смена списывает руду. Уровни орудий, двигателя и регенерации сбрасываются до начальных.</p>
-        <div id="ship-change-options" class="ship-change-options"></div>
-        <footer><button id="ship-change-cancel" class="secondary-button" type="button">Отмена</button><button id="ship-change-confirm" class="primary-button" type="button" disabled>Подтвердить смену</button></footer>
-      </div>
     </section>
+    <div id="ship-change-picker" class="ship-change-picker hidden" role="dialog" aria-modal="true" aria-label="Выбор нового корабля">
+      <header><div><b>ВЫБОР КОРПУСА</b><small id="ship-change-picker-cost">Стоимость: 10 000 ед. руды</small></div><button id="ship-change-close" type="button" aria-label="Закрыть выбор корабля">×</button></header>
+      <p>Смена списывает руду. Уровни орудий, двигателя и регенерации сбрасываются до начальных.</p>
+      <div id="ship-change-options" class="ship-change-options"></div>
+      <footer><button id="ship-change-cancel" class="secondary-button" type="button">Отмена</button><button id="ship-change-confirm" class="primary-button" type="button" disabled>Подтвердить смену</button></footer>
+    </div>
 
     <section class="hud-right" data-ui-editable="radar" data-ui-label="Радар и экипаж">
       <div class="hud-card radar-card"><div class="card-label">РАДАР <span>СЕКТОР 03</span></div><canvas id="radar" width="247" height="195"></canvas><div class="radar-legend"><span><i class="legend-player"></i> ВЫ</span><span><i class="legend-enemy"></i> ПИРАТЫ</span><span><i class="legend-station"></i> СТАНЦИИ</span></div></div>
@@ -251,8 +251,9 @@
         <div><span class="eyebrow">ПЕРСОНАЛЬНАЯ КОМПОНОВКА</span><h2 id="ui-editor-title">РЕДАКТОР ИНТЕРФЕЙСА</h2></div>
         <button id="ui-editor-close" class="settings-close" type="button" aria-label="Закрыть редактор">×</button>
       </header>
-      <p class="ui-editor-help">Перетаскивай HUD-панели за рамку. Стрелки клавиатуры или кнопки со стрелками сдвигают выбранный элемент на 1 пиксель; Shift + стрелка — на 10 px. Нажми прямо на любое уведомление в игровом окне, чтобы выбрать его. Профили ПК, планшета и телефона сохраняются отдельно.</p>
+      <p class="ui-editor-help">Настраивай каждый элемент: положение, размер, шрифт, прозрачность, слой и видимость. Можно переключать и редактировать профили ПК, планшета и телефона на любом устройстве. Все изменения сохраняются автоматически.</p>
       <div class="ui-editor-tools">
+        <label class="ui-editor-profile-picker"><span>Профиль интерфейса</span><select id="ui-editor-profile" aria-label="Выбрать профиль интерфейса"><option value="desktop">ПК</option><option value="tablet">Планшет</option><option value="mobile">Телефон</option></select></label>
         <label><input id="ui-editor-grid" type="checkbox" checked> Сетка</label>
         <label><input id="ui-editor-snap" type="checkbox" checked> Привязка</label>
       </div>
@@ -261,8 +262,10 @@
       <section id="ui-editor-selection" class="ui-editor-selection">
         <div class="ui-editor-section-title">ВЫБРАННЫЙ ЭЛЕМЕНТ</div>
         <b id="ui-editor-selected-name">Выбери панель на экране</b>
-        <label class="ui-editor-slider"><span>Размер элемента <output id="ui-editor-scale-value">100%</output></span><input id="ui-editor-scale" type="range" min="70" max="150" step="5" value="100" disabled></label>
-        <label class="ui-editor-slider"><span>Размер шрифта <output id="ui-editor-font-value">100%</output></span><input id="ui-editor-font" type="range" min="75" max="160" step="5" value="100" disabled></label>
+        <label class="ui-editor-slider"><span>Размер элемента <output id="ui-editor-scale-value">100%</output></span><input id="ui-editor-scale" type="range" min="50" max="200" step="5" value="100" disabled></label>
+        <label class="ui-editor-slider"><span>Размер шрифта <output id="ui-editor-font-value">100%</output></span><input id="ui-editor-font" type="range" min="60" max="180" step="5" value="100" disabled></label>
+        <label class="ui-editor-slider"><span>Прозрачность <output id="ui-editor-opacity-value">100%</output></span><input id="ui-editor-opacity" type="range" min="20" max="100" step="5" value="100" disabled></label>
+        <label class="ui-editor-slider"><span>Порядок слоя <output id="ui-editor-layer-value">50</output></span><input id="ui-editor-layer" type="range" min="1" max="200" step="1" value="50" disabled></label>
         <div class="ui-editor-pixel-tools">
           <div class="ui-editor-pixel-coordinates">
             <label>X <input id="ui-editor-x" type="number" min="0" step="1" value="0" disabled></label>
@@ -276,6 +279,7 @@
           </div>
           <small>Стрелки клавиатуры — 1 px, Shift + стрелка — 10 px. Точные сдвиги не используют привязку к сетке.</small>
         </div>
+        <button id="ui-editor-reset-element" class="secondary-button ui-editor-reset-element" type="button" disabled>Сбросить выбранный элемент</button>
       </section>
       <footer class="ui-editor-actions">
         <button id="ui-editor-reset" class="secondary-button" type="button">Восстановить по умолчанию</button>

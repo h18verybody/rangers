@@ -26,6 +26,7 @@ let lastChatIds = new Set();
 let lastNotice = '';
 let lastNoticeSeq = 0;
 let toastTimer = null;
+let systemNoticeTimer = null;
 let pingTimer = null;
 let pingStartedAt = 0;
 let latestPingMs = null;
@@ -281,6 +282,10 @@ function applyRealtimeState(fresh) {
       lastNotice = state.me.notice;
       if (state.me.noticeType === 'ore-sale' && state.me.noticeData) {
         showOreSaleToast(state.me.noticeData.oreSold, state.me.noticeData.creditsEarned);
+      } else if (isMobileUiProfile()) {
+        // Restore the compact system feed on phones only. Desktop keeps the
+        // sale-only toast policy requested earlier.
+        showSystemNotice(state.me.notice, 2100);
       }
     }
   }
@@ -349,7 +354,7 @@ function connectRealtime() {
           settled = true;
           clearTimeout(timeout);
           reject(new Error(message.message || 'Ошибка подключения.'));
-        } else showToast(message.message || 'Ошибка соединения.');
+        } else showSystemNotice(message.message || 'Ошибка соединения.');
       }
     });
     ws.addEventListener('error', () => {
@@ -365,7 +370,7 @@ function connectRealtime() {
         clearTimeout(timeout);
         reject(new Error('Сервер закрыл соединение до входа в сектор.'));
       } else if (!intentionalDisconnect && session) {
-        showToast('Потеряно соединение с сервером. Перезагрузите страницу для повторного входа.');
+        showSystemNotice('Потеряно соединение с сервером. Перезагрузите страницу для повторного входа.', 4200);
       }
       if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
     });
@@ -714,6 +719,7 @@ function closeShipChangePicker() {
   $('ship-change-picker').classList.add('hidden');
   $('ship-change-open').setAttribute('aria-expanded', 'false');
   $('ship-change-confirm').disabled = true;
+  $('ship-change-mobile-open')?.setAttribute('aria-expanded', 'false');
   pendingShipHullId = null;
   $('ship-change-options').querySelectorAll('[data-switch-hull]').forEach(button => button.classList.remove('selected'));
 }
@@ -755,6 +761,7 @@ function openShipChangePicker() {
   renderShipChangeOptions();
   $('ship-change-picker').classList.remove('hidden');
   $('ship-change-open').setAttribute('aria-expanded', 'true');
+  $('ship-change-mobile-open')?.setAttribute('aria-expanded', 'true');
 }
 function updateShipChangePanel(me, dockedStation) {
   const cost = clientShipSwitchCost(me.shipChanges);
@@ -768,6 +775,7 @@ function updateShipChangePanel(me, dockedStation) {
 }
 
 $('ship-change-open').addEventListener('click', openShipChangePicker);
+$('ship-change-mobile-open')?.addEventListener('click', openShipChangePicker);
 $('ship-change-close').addEventListener('click', closeShipChangePicker);
 $('ship-change-cancel').addEventListener('click', closeShipChangePicker);
 $('ship-change-confirm').addEventListener('click', () => {
@@ -967,10 +975,28 @@ function showOreSaleToast(oreSold, creditsEarned) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
 }
 
-// Other transient messages are intentionally suppressed. Only a successful
-// ore sale is surfaced as a floating notification on desktop and mobile.
+// Generic gameplay chatter remains suppressed (successful ore sales retain
+// their dedicated two-line toast). On phones, restore concise system notices
+// for failed actions and connection/system errors so touch users are not left
+// without feedback when a button cannot perform an operation.
+function showSystemNotice(message, duration = 2600) {
+  if (!isMobileUiProfile()) return false;
+  const text = String(message || '').trim();
+  const el = $('action-notice');
+  if (!el || !text || uiEditMode) return false;
+  clearTimeout(systemNoticeTimer);
+  el.textContent = text;
+  el.classList.remove('ui-editor-sample');
+  el.classList.add('show');
+  el.setAttribute('aria-label', 'Системное уведомление');
+  systemNoticeTimer = setTimeout(() => {
+    el.classList.remove('show');
+    el.removeAttribute('aria-label');
+  }, Math.max(1200, Number(duration) || 2600));
+  return true;
+}
 function showToast() { return false; }
-function showPurchaseError() { return false; }
+function showPurchaseError(message) { return showSystemNotice(message, 3200); }
 
 function selfPlayer() {
   if (!state || !session) return null;
@@ -1021,7 +1047,7 @@ function syncState(now) {
   };
   if (!sendRealtime({ type: 'input', input })) {
     if (Date.now() - netErrorAt > 3000) {
-      showToast('Потеряно соединение с сервером…');
+      showSystemNotice('Потеряно соединение с сервером…', 3000);
       netErrorAt = Date.now();
     }
   }
@@ -1976,13 +2002,14 @@ const UI_EDITOR_CATEGORIES = [
   ['hud', 'ОСНОВНОЙ HUD', 'Постоянные панели состояния, карты и станции.'],
   ['controls', 'УПРАВЛЕНИЕ', 'Подсказки клавиш и сенсорные элементы управления.'],
   ['chat', 'ЧАТ', 'Сообщения пилотов и поле отправки сообщений.'],
-  ['notifications', 'УВЕДОМЛЕНИЯ', 'Краткие всплывающие сообщения и системные оповещения.']
+  ['notifications', 'УВЕДОМЛЕНИЯ', 'Продажа руды и системные сообщения на телефоне.']
 ];
 const UI_EDITOR_ITEMS = [
   ['topbar', 'Верхняя панель', 'hud', 'Сектор, режим игры, число пилотов и быстрые действия.'],
   ['player', 'Состояние корабля', 'hud', 'Позывной, корпус, щиты, прочность, энергия и ресурсы.'],
   ['radar', 'Радар и экипаж', 'hud', 'Карта ближайших объектов и список пилотов команды.'],
   ['ship-change', 'Смена корабля', 'hud', 'Панель переоснащения у станции: стоимость в руде, выбор корпуса и сброс улучшений.'],
+  ['hangar-button', 'Кнопка ангара', 'hud', 'Мобильная кнопка открытия окна смены корабля в верхней панели.'],
   ['station', 'Покупка улучшений', 'hud', 'Окно станции с покупкой улучшений корабля.'],
   ['siege', 'Статус осады', 'hud', 'Текущая волна, состояние базы и прогресс обороны Гелиоса.'],
   ['controls-hint', 'Подсказка управления', 'controls', 'Краткая шпаргалка по клавишам и действиям на текущем устройстве.'],
@@ -1992,18 +2019,22 @@ const UI_EDITOR_ITEMS = [
   ['touch-stop', 'Кнопка остановки', 'controls', 'Сенсорная кнопка экстренного торможения.'],
   ['chat', 'Чат экипажа', 'chat', 'Лента сообщений и поле отправки сообщения другим пилотам.'],
   ['toast', 'Всплывающие уведомления', 'notifications', 'Короткие сообщения об игровых событиях и результатах действий.'],
-  ['action-notice', 'Системное уведомление', 'notifications', 'Крупное центральное оповещение о системном событии или результате операции.']
+  ['action-notice', 'Системное уведомление', 'notifications', 'Системные ошибки и сообщения, возвращённые на телефон.']
 ];
 const UI_LAYOUT_KEY = 'predel-ui-layout-v1';
 const UI_MOBILE_PLAYER_ANCHOR_MIGRATION_KEY = 'predel-mobile-player-anchor-0.5.27';
+const UI_MOBILE_SHIP_CHANGE_MIGRATION_KEY = 'predel-mobile-ship-change-visible-0.5.31';
+const UI_MOBILE_SYSTEM_NOTICE_MIGRATION_KEY = 'predel-mobile-system-notice-visible-0.5.31';
 const uiBaseFontSizes = new WeakMap();
 let uiLayoutStore = { version: 1, profiles: {} };
 let activeUiProfile = '';
+let uiProfileOverride = null;
 let selectedUiFrameId = null;
 let uiDragState = null;
 let uiPanelDragState = null;
 
 function getUiProfile() {
+  if (['desktop', 'tablet', 'mobile'].includes(uiProfileOverride)) return uiProfileOverride;
   const coarse = window.matchMedia('(pointer:coarse)').matches;
   if (isMobileUiProfile()) return 'mobile';
   if (window.innerWidth <= 1100 || coarse) return 'tablet';
@@ -2028,6 +2059,22 @@ function readUiLayoutStore() {
       }
       localStorage.setItem(UI_MOBILE_PLAYER_ANCHOR_MIGRATION_KEY, '1');
     }
+    if (localStorage.getItem(UI_MOBILE_SHIP_CHANGE_MIGRATION_KEY) !== '1') {
+      const mobileShipChange = uiLayoutStore.profiles?.mobile?.elements?.['ship-change'];
+      if (mobileShipChange) {
+        mobileShipChange.visible = true;
+        delete mobileShipChange.x;
+        delete mobileShipChange.y;
+        saveUiLayout();
+      }
+      localStorage.setItem(UI_MOBILE_SHIP_CHANGE_MIGRATION_KEY, '1');
+    }
+    if (localStorage.getItem(UI_MOBILE_SYSTEM_NOTICE_MIGRATION_KEY) !== '1') {
+      const mobileSystemNotice = uiLayoutStore.profiles?.mobile?.elements?.['action-notice'];
+      if (mobileSystemNotice) mobileSystemNotice.visible = true;
+      if (mobileSystemNotice) saveUiLayout();
+      localStorage.setItem(UI_MOBILE_SYSTEM_NOTICE_MIGRATION_KEY, '1');
+    }
   } catch {}
 }
 function uiProfileConfig(profile = activeUiProfile || getUiProfile()) {
@@ -2045,6 +2092,7 @@ function saveUiLayout() {
 }
 function frameContainer(element) {
   if (element.parentElement?.classList.contains('touch-controls')) return element.parentElement;
+  if (element.id === 'ship-change-mobile-open') return element.closest('.top-bar') || gameScreen;
   return gameScreen;
 }
 function applyUiFontScale(element, factor) {
@@ -2068,6 +2116,10 @@ function applyUiElementConfig(id) {
   element.classList.toggle('ui-user-hidden', config.visible === false);
   element.style.setProperty('zoom', String(Number.isFinite(config.scale) ? config.scale : 1), 'important');
   applyUiFontScale(element, Number.isFinite(config.fontScale) ? config.fontScale : 1);
+  if (Number.isFinite(config.opacity)) element.style.setProperty('opacity', String(Math.max(.2, Math.min(1, config.opacity))), 'important');
+  else element.style.removeProperty('opacity');
+  if (Number.isFinite(config.layer)) element.style.setProperty('z-index', String(Math.max(1, Math.min(200, Math.round(config.layer)))), 'important');
+  else element.style.removeProperty('z-index');
   if (Number.isFinite(config.x) && Number.isFinite(config.y)) {
     element.style.position = 'absolute';
     element.style.left = `${Math.max(0, Math.min(1, config.x)) * 100}%`;
@@ -2148,14 +2200,16 @@ function selectUiFrame(id) {
     const category = $('ui-editor-elements').querySelector(`[data-ui-category="${item[2]}"]`);
     if (category) category.open = true;
   }
-  $('ui-editor-scale').disabled = false;
-  $('ui-editor-font').disabled = false;
-  $('ui-editor-x').disabled = false;
-  $('ui-editor-y').disabled = false;
-  $('ui-editor-scale').value = String(Math.round((config.scale || 1) * 100));
-  $('ui-editor-font').value = String(Math.round((config.fontScale || 1) * 100));
+  for (const id of ['ui-editor-scale', 'ui-editor-font', 'ui-editor-opacity', 'ui-editor-layer', 'ui-editor-x', 'ui-editor-y', 'ui-editor-reset-element']) $(id).disabled = false;
+  $('ui-editor-scale').value = String(Math.round((Number.isFinite(config.scale) ? config.scale : 1) * 100));
+  $('ui-editor-font').value = String(Math.round((Number.isFinite(config.fontScale) ? config.fontScale : 1) * 100));
+  $('ui-editor-opacity').value = String(Math.round((Number.isFinite(config.opacity) ? config.opacity : 1) * 100));
+  const currentLayer = Number.isFinite(config.layer) ? config.layer : Number.parseInt(getComputedStyle(element).zIndex, 10);
+  $('ui-editor-layer').value = String(Math.max(1, Math.min(200, Number.isFinite(currentLayer) ? currentLayer : 50)));
   $('ui-editor-scale-value').textContent = `${$('ui-editor-scale').value}%`;
   $('ui-editor-font-value').textContent = `${$('ui-editor-font').value}%`;
+  $('ui-editor-opacity-value').textContent = `${$('ui-editor-opacity').value}%`;
+  $('ui-editor-layer-value').textContent = $('ui-editor-layer').value;
   syncUiPixelInputs();
   document.querySelectorAll('.ui-editor-row').forEach(row => row.classList.toggle('selected', row.dataset.uiRow === id));
 }
@@ -2216,7 +2270,9 @@ function renderUiEditorElements() {
   const container = $('ui-editor-elements');
   const config = uiProfileConfig();
   container.innerHTML = UI_EDITOR_CATEGORIES.map(([categoryId, title, description]) => {
-    const rows = UI_EDITOR_ITEMS.filter(([, , category]) => category === categoryId).map(([id, label, , itemDescription]) => {
+    const rows = UI_EDITOR_ITEMS.filter(([id, , category]) => category === categoryId
+      && !(id === 'ship-change' && activeUiProfile === 'mobile')
+      && !(id === 'hangar-button' && activeUiProfile !== 'mobile')).map(([id, label, , itemDescription]) => {
       const element = uiElement(id);
       if (!element) return '';
       const visible = config.elements[id]?.visible !== false;
@@ -2297,20 +2353,27 @@ function beginUiEditorPreview() {
   }
 }
 function openInterfaceEditor() {
+  uiProfileOverride = null;
+  activeUiProfile = getUiProfile();
   beginUiEditorPreview();
+  applyAllUiLayout();
   uiEditMode = true;
   gameScreen.classList.add('ui-edit-mode');
   $('ui-editor-panel').classList.remove('hidden');
   const config = uiProfileConfig();
+  $('ui-editor-profile').value = activeUiProfile;
   $('ui-editor-grid').checked = config.grid;
   $('ui-editor-snap').checked = config.snap;
   renderUiEditorElements();
   applyAllUiLayout();
   applyUiEditorPanelPosition();
-  $('ui-editor-status').textContent = `Профиль: ${activeUiProfile === 'mobile' ? 'телефон' : activeUiProfile === 'tablet' ? 'планшет' : 'ПК'}. Нажми на пример уведомления прямо на HUD, чтобы выбрать его.`;
+  $('ui-editor-status').textContent = `Профиль: ${activeUiProfile === 'mobile' ? 'телефон' : activeUiProfile === 'tablet' ? 'планшет' : 'ПК'}. Все изменения сохраняются автоматически.`;
 }
 function closeInterfaceEditor() {
   uiEditMode = false;
+  uiProfileOverride = null;
+  activeUiProfile = getUiProfile();
+  applyAllUiLayout();
   gameScreen.classList.remove('ui-edit-mode', 'ui-grid-visible');
   $('ui-editor-panel').classList.add('hidden');
   $('action-notice').classList.remove('show', 'ui-editor-sample');
@@ -2318,6 +2381,7 @@ function closeInterfaceEditor() {
   $('toast').classList.remove('show', 'ui-editor-sample');
   $('toast').removeAttribute('aria-label');
   clearTimeout(toastTimer);
+  clearTimeout(systemNoticeTimer);
   if (selectedUiFrameId) uiElement(selectedUiFrameId)?.classList.remove('ui-edit-selected');
   selectedUiFrameId = null;
   uiDragState = null;
@@ -2340,7 +2404,7 @@ function resetUiLayout() {
     element.classList.remove('ui-user-hidden', 'ui-edit-selected', 'ui-edit-dragging');
     element.style.removeProperty('position'); element.style.removeProperty('left'); element.style.removeProperty('top');
     element.style.removeProperty('right'); element.style.removeProperty('bottom'); element.style.removeProperty('transform');
-    element.style.removeProperty('zoom');
+    element.style.removeProperty('zoom'); element.style.removeProperty('opacity'); element.style.removeProperty('z-index');
     for (const node of [element, ...element.querySelectorAll('*')]) if (node instanceof HTMLElement) node.style.removeProperty('font-size');
   }
   selectedUiFrameId = null;
@@ -2348,16 +2412,32 @@ function resetUiLayout() {
   $('ui-editor-panel').style.removeProperty('right'); $('ui-editor-panel').style.removeProperty('bottom');
   $('ui-editor-grid').checked = true; $('ui-editor-snap').checked = true;
   $('ui-editor-selected-name').textContent = 'Выбери панель на экране';
-  $('ui-editor-scale').disabled = true; $('ui-editor-font').disabled = true;
-  $('ui-editor-x').disabled = true; $('ui-editor-y').disabled = true;
-  $('ui-editor-scale').value = '100'; $('ui-editor-font').value = '100';
+  for (const id of ['ui-editor-scale', 'ui-editor-font', 'ui-editor-opacity', 'ui-editor-layer', 'ui-editor-x', 'ui-editor-y', 'ui-editor-reset-element']) $(id).disabled = true;
+  $('ui-editor-scale').value = '100'; $('ui-editor-font').value = '100'; $('ui-editor-opacity').value = '100'; $('ui-editor-layer').value = '50';
   $('ui-editor-x').value = '0'; $('ui-editor-y').value = '0';
-  $('ui-editor-scale-value').textContent = '100%'; $('ui-editor-font-value').textContent = '100%';
+  $('ui-editor-scale-value').textContent = '100%'; $('ui-editor-font-value').textContent = '100%'; $('ui-editor-opacity-value').textContent = '100%'; $('ui-editor-layer-value').textContent = '50';
   saveUiLayout();
   renderUiEditorElements();
   applyAllUiLayout();
   $('ui-editor-status').textContent = 'Интерфейс полностью восстановлен.';
 }
+function resetSelectedUiElement() {
+  if (!selectedUiFrameId) return false;
+  const id = selectedUiFrameId;
+  delete uiProfileConfig().elements[id];
+  const element = uiElement(id);
+  if (element) {
+    element.classList.remove('ui-user-hidden', 'ui-edit-selected', 'ui-edit-dragging');
+    for (const property of ['position', 'left', 'top', 'right', 'bottom', 'transform', 'zoom', 'opacity', 'z-index']) element.style.removeProperty(property);
+    for (const node of [element, ...element.querySelectorAll('*')]) if (node instanceof HTMLElement) node.style.removeProperty('font-size');
+  }
+  saveUiLayout();
+  renderUiEditorElements();
+  selectUiFrame(id);
+  $('ui-editor-status').textContent = 'Настройки выбранного элемента сброшены.';
+  return true;
+}
+
 function clampUiPosition(element, config, xPx, yPx, containerRect) {
   const rect = element.getBoundingClientRect();
   const maxX = Math.max(0, containerRect.width - rect.width);
@@ -2470,7 +2550,31 @@ $('open-ui-editor').addEventListener('click', openInterfaceEditor);
 $('ui-editor-close').addEventListener('click', closeInterfaceEditor);
 $('ui-editor-done').addEventListener('click', closeInterfaceEditor);
 $('ui-editor-reset').addEventListener('click', resetUiLayout);
+$('ui-editor-reset-element').addEventListener('click', resetSelectedUiElement);
 $('ui-editor-panel').addEventListener('pointerdown', handleUiEditorPanelPointerDown);
+$('ui-editor-profile').addEventListener('change', () => {
+  const nextProfile = $('ui-editor-profile').value;
+  if (!['desktop', 'tablet', 'mobile'].includes(nextProfile)) return;
+  const previousSelection = selectedUiFrameId;
+  if (selectedUiFrameId) uiElement(selectedUiFrameId)?.classList.remove('ui-edit-selected');
+  uiProfileOverride = nextProfile;
+  activeUiProfile = getUiProfile();
+  applyAllUiLayout();
+  const config = uiProfileConfig();
+  $('ui-editor-grid').checked = config.grid;
+  $('ui-editor-snap').checked = config.snap;
+  renderUiEditorElements();
+  const selectionAvailable = previousSelection && $('ui-editor-elements').querySelector(`[data-ui-row="${previousSelection}"]`);
+  if (selectionAvailable && uiElement(previousSelection)) selectUiFrame(previousSelection);
+  else {
+    selectedUiFrameId = null;
+    $('ui-editor-selected-name').textContent = 'Выбери панель на экране';
+    for (const id of ['ui-editor-scale', 'ui-editor-font', 'ui-editor-opacity', 'ui-editor-layer', 'ui-editor-x', 'ui-editor-y', 'ui-editor-reset-element']) $(id).disabled = true;
+  }
+  applyUiEditorPanelPosition();
+  const profileName = nextProfile === 'mobile' ? 'телефон' : nextProfile === 'tablet' ? 'планшет' : 'ПК';
+  $('ui-editor-status').textContent = `Редактируется профиль: ${profileName}. Изменения сохраняются отдельно.`;
+});
 $('ui-editor-grid').addEventListener('change', () => {
   uiProfileConfig().grid = $('ui-editor-grid').checked;
   gameScreen.classList.toggle('ui-grid-visible', uiEditMode && uiProfileConfig().grid);
@@ -2494,6 +2598,22 @@ $('ui-editor-font').addEventListener('input', () => {
   $('ui-editor-font-value').textContent = `${value}%`;
   const config = uiProfileConfig().elements[selectedUiFrameId] ||= {};
   config.fontScale = value / 100;
+  applyUiElementConfig(selectedUiFrameId); saveUiLayout();
+});
+$('ui-editor-opacity').addEventListener('input', () => {
+  if (!selectedUiFrameId) return;
+  const value = Number($('ui-editor-opacity').value);
+  $('ui-editor-opacity-value').textContent = `${value}%`;
+  const config = uiProfileConfig().elements[selectedUiFrameId] ||= {};
+  config.opacity = value / 100;
+  applyUiElementConfig(selectedUiFrameId); saveUiLayout();
+});
+$('ui-editor-layer').addEventListener('input', () => {
+  if (!selectedUiFrameId) return;
+  const value = Number($('ui-editor-layer').value);
+  $('ui-editor-layer-value').textContent = String(value);
+  const config = uiProfileConfig().elements[selectedUiFrameId] ||= {};
+  config.layer = value;
   applyUiElementConfig(selectedUiFrameId); saveUiLayout();
 });
 for (const axis of ['x', 'y']) {

@@ -9,15 +9,24 @@ assert.match(html, /id="open-ui-editor"[^>]*>[^<]*<i>▧<\/i><span>Настро�
 assert.match(html, /id="ui-editor-panel"/, 'in-game editor panel must exist');
 assert.match(html, /id="ui-editor-reset"[^>]*>Восстановить по умолчанию/, 'editor must provide a full reset action');
 assert.match(html, /id="ui-editor-grid"/, 'grid toggle must exist');
+assert.match(html, /id="ui-editor-profile"[^>]*aria-label="Выбрать профиль интерфейса"/, 'editor must allow switching desktop/tablet/mobile profiles from any device');
 assert.match(html, /id="ui-editor-snap"/, 'snap-to-grid toggle must exist');
 assert.match(html, /id="ui-editor-scale"/, 'selected frame scale control must exist');
 assert.match(html, /id="ui-editor-font"/, 'selected frame font scale control must exist');
+assert.match(html, /id="ui-editor-opacity"/, 'selected frame opacity control must exist');
+assert.match(html, /id="ui-editor-layer"/, 'selected frame stacking order control must exist');
+assert.match(html, /id="ui-editor-reset-element"/, 'selected frame reset control must exist');
 
-const frames = ['topbar','player','radar','station','chat','controls-hint','siege','action-notice','toast','ship-change','touch-move','touch-aim','touch-fire','touch-stop'];
+const frames = ['topbar','player','radar','station','chat','controls-hint','siege','action-notice','toast','ship-change','hangar-button','touch-move','touch-aim','touch-fire','touch-stop'];
 for (const frame of frames) assert.match(html, new RegExp(`data-ui-editable="${frame}"`), `editable frame ${frame} must be declared in HTML`);
 
 assert.match(js, /predel-ui-layout-v1/, 'custom layouts must persist in localStorage');
 assert.match(js, /function getUiProfile\(\)/, 'desktop, tablet and mobile profiles must be separated');
+assert.match(js, /includes\(uiProfileOverride\)\) return uiProfileOverride/, 'the profile selector must let users edit another device profile');
+assert.match(js, /ui-editor-profile'\)\.addEventListener\('change'/, 'changing the selected profile must immediately apply that saved layout');
+assert.match(js, /\['hangar-button', 'Кнопка ангара'/, 'the mobile hangar button must be independently editable');
+assert.match(js, /id === 'ship-change' && activeUiProfile === 'mobile'[\s\S]*id === 'hangar-button' && activeUiProfile !== 'mobile'/, 'the editor should list the in-game hangar action only for the mobile profile');
+assert.match(js, /selectionAvailable && uiElement\(previousSelection\)/, 'profile switching must clear selections that do not exist in the target profile');
 assert.match(js, /return 'mobile'[\s\S]*return 'tablet'[\s\S]*return 'desktop'/, 'three distinct device profiles must be available');
 assert.match(js, /function applyUiFontScale\(/, 'font size should be adjustable per frame');
 assert.match(js, /function handleUiEditorPointerDown\(/, 'frames must be draggable with pointer input');
@@ -40,10 +49,18 @@ assert.match(js, /elementConfig\.visible = input\.checked/, 'visibility checkbox
 assert.match(css, /\.game-screen\.ui-edit-mode \[data-ui-editable\]/, 'editable elements must be highlighted in edit mode');
 assert.match(css, /#toast\.ui-editor-sample[^}]*visibility:visible !important/, 'toast sample must remain visible during direct HUD editing');
 assert.match(css, /#action-notice\.ui-editor-sample[^}]*visibility:visible !important/, 'system notice sample must remain visible during direct HUD editing');
-assert.match(css, /#toast\.ui-editor-sample[^}]*z-index:110 !important/, 'toast sample must stay above the editor panel so it can be clicked');
-assert.match(css, /#action-notice\.ui-editor-sample[^}]*z-index:110 !important/, 'system notice sample must stay above the editor panel so it can be clicked');
+assert.match(css, /#toast\.ui-editor-sample[^}]*z-index:80 !important/, 'toast sample must stay below the foreground editor panel');
+assert.match(css, /#action-notice\.ui-editor-sample[^}]*z-index:80 !important/, 'system notice sample must stay below the foreground editor panel');
+assert.match(css, /\.ui-editor-panel \{ z-index:220 !important; \}/, 'HUD editor must sit above notification layers');
+assert.match(css, /ui-edit-mode #ship-change-mobile-open \{ display:inline-flex !important; \}/, 'mobile hangar button should be previewable and editable from the HUD editor');
 assert.doesNotMatch(css, /\.game-screen\.ui-edit-mode #action-notice\s*\{[^}]*transform:[^}]*!important/, 'editor CSS must not override the saved system-notice position');
-assert.match(html, /Нажми прямо на любое уведомление в игровом окне/, 'editor instructions should explain direct notification selection');
+assert.match(html, /положение, размер, шрифт, прозрачность, слой и видимость/, 'editor instructions must describe all available per-element settings');
+assert.match(html, /профили ПК, планшета и телефона/, 'editor instructions must explain cross-device profile editing');
+assert.match(js, /config\.opacity = value \/ 100/, 'opacity must be stored per element');
+assert.match(js, /config\.layer = value/, 'z-index must be stored per element');
+assert.match(js, /style\.setProperty\('opacity',[\s\S]*?'important'/, 'opacity must override notification preview defaults while editing');
+assert.match(js, /style\.setProperty\('z-index',[\s\S]*?'important'/, 'custom UI layer must override selected-frame highlight layers');
+assert.match(js, /function resetSelectedUiElement\(\)/, 'each selected element must be reset independently');
 assert.match(css, /ui-edit-selected/, 'selected frame must have a distinct highlight');
 assert.match(css, /ui-grid-visible/, 'optional edit grid must be styled');
 assert.match(css, /@media \(max-width:760px\)[\s\S]*?\.ui-editor-panel/, 'editor panel must adapt to mobile screens');
@@ -54,4 +71,4 @@ assert.match(css, /\.ui-editor-category/, 'category groups must have dedicated e
 assert.match(css, /0\.5\.24 — shared default HUD layout aligned with the supplied in-game reference/, 'all users should receive the screenshot-matched default HUD layout');
 assert.match(css, /\.station-panel\s*\{[^}]*width: min\(690px/, 'desktop shop should use the compact centered width from the reference layout');
 assert.match(css, /\.hud-left \{[^}]*top: calc\(58px/, 'desktop ship panel should align with the upper reference position');
-console.log('PASS: categorized HUD editor, clickable notification samples, saved notification position consistency, screenshot-matched default HUD and responsive profiles');
+console.log('PASS: full HUD editor controls, foreground notification handling, saved layout profiles and responsive HUD');
