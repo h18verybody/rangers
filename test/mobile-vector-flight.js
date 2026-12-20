@@ -72,8 +72,8 @@ assert.equal(leftShip.vx, 0);
 assert.equal(leftShip.vy, 0);
 assert.equal(leftShip.turnVelocity, 0);
 
-assert.match(client, /touchInput\.moveAngle\s*=\s*Math\.atan2\(ny, nx\)/,
-  'left stick must convert pointer displacement into an absolute target angle');
+assert.match(client, /const direction = Math\.atan2\(rawNY, rawNX\)[\s\S]*?touchInput\.moveAngle = direction/,
+  'left stick must preserve its absolute pointer direction while sensitivity changes thrust magnitude');
 assert.match(client, /touchInput\.stop = true/,
   'left stick release and neutral position must activate hard stop');
 assert.match(server, /moveAngle:[\s\S]*?input\.moveAngle/,

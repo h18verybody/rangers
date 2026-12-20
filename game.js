@@ -15,7 +15,7 @@ let uiEditorPreview = false;
 let uiEditMode = false;
 let uiEditorPanelHidden = false;
 const menuMusic = $('menu-music');
-const battleMusic = $('battle-music');
+const battleMusic = null; // Gameplay soundtrack intentionally disabled; only menu ambience is used.
 const menuMusicToggle = $('menu-music-toggle');
 const menuMusicLabel = $('menu-music-label');
 const menuMusicVolume = $('menu-music-volume');
@@ -43,20 +43,60 @@ function refreshMenuMusicButton() {
 function stopMenuMusic() {
   if (menuMusic && !menuMusic.paused) menuMusic.pause();
 }
-function stopBattleMusic() {
-  if (battleMusic && !battleMusic.paused) battleMusic.pause();
-}
+function stopBattleMusic() { /* No gameplay music. */ }
 function startMenuMusic() {
   stopBattleMusic();
   if (!menuMusic || !menuMusicEnabled || joinScreen.classList.contains('hidden')) return;
   const playback = menuMusic.play();
   if (playback && typeof playback.catch === 'function') playback.catch(() => {});
 }
+
+// Main-menu background gallery: keep the original supplied PNGs at full quality.
+// A different random image is selected every 20 seconds, with a soft cross-fade.
+const MENU_BACKGROUND_IMAGES = [
+  'menu-backgrounds/menu-space-01.png',
+  'menu-backgrounds/menu-space-02.png',
+  'menu-backgrounds/menu-space-03.png'
+];
+let menuBackgroundActiveLayer = 0;
+let menuBackgroundLastIndex = -1;
+let menuBackgroundTimer = null;
+function chooseMenuBackgroundIndex() {
+  if (MENU_BACKGROUND_IMAGES.length <= 1) return 0;
+  let next = Math.floor(Math.random() * MENU_BACKGROUND_IMAGES.length);
+  if (next === menuBackgroundLastIndex) next = (next + 1 + Math.floor(Math.random() * (MENU_BACKGROUND_IMAGES.length - 1))) % MENU_BACKGROUND_IMAGES.length;
+  return next;
+}
+function rotateMenuBackground(initial = false) {
+  const layers = [$('menu-background-a'), $('menu-background-b')];
+  if (!layers[0] || !layers[1]) return;
+  const nextIndex = chooseMenuBackgroundIndex();
+  const nextLayerIndex = initial ? 0 : 1 - menuBackgroundActiveLayer;
+  const nextLayer = layers[nextLayerIndex];
+  const oldLayer = layers[menuBackgroundActiveLayer];
+  nextLayer.style.backgroundImage = `url("${MENU_BACKGROUND_IMAGES[nextIndex]}")`;
+  nextLayer.style.backgroundPosition = 'center center';
+  if (initial) {
+    nextLayer.classList.add('is-visible');
+    layers[1].classList.remove('is-visible');
+  } else {
+    requestAnimationFrame(() => nextLayer.classList.add('is-visible'));
+    oldLayer.classList.remove('is-visible');
+  }
+  menuBackgroundActiveLayer = nextLayerIndex;
+  menuBackgroundLastIndex = nextIndex;
+}
+function startMenuBackgroundRotation() {
+  rotateMenuBackground(true);
+  if (menuBackgroundTimer) clearInterval(menuBackgroundTimer);
+  menuBackgroundTimer = setInterval(() => {
+    if (!document.hidden && !joinScreen.classList.contains('hidden')) rotateMenuBackground(false);
+  }, 20000);
+}
+startMenuBackgroundRotation();
 function startBattleMusic() {
+  // Deliberately keep game modes silent; the menu soundtrack stops at launch.
   stopMenuMusic();
-  if (!battleMusic || !menuMusicEnabled || gameScreen.classList.contains('hidden')) return;
-  const playback = battleMusic.play();
-  if (playback && typeof playback.catch === 'function') playback.catch(() => {});
 }
 if (menuMusicToggle) {
   refreshMenuMusicButton();
@@ -64,9 +104,8 @@ if (menuMusicToggle) {
     menuMusicEnabled = !menuMusicEnabled;
     localStorage.setItem(MENU_MUSIC_PREF_KEY, menuMusicEnabled ? '1' : '0');
     refreshMenuMusicButton();
-    if (menuMusicEnabled) {
-      if (!gameScreen.classList.contains('hidden')) startBattleMusic(); else startMenuMusic();
-    } else { stopMenuMusic(); stopBattleMusic(); }
+    if (menuMusicEnabled && !joinScreen.classList.contains('hidden')) startMenuMusic();
+    else { stopMenuMusic(); stopBattleMusic(); }
   });
 }
 if (menuMusicVolume) {
@@ -81,17 +120,49 @@ if (menuMusicVolume) {
 applyMusicVolume();
 document.addEventListener('pointerdown', () => {
   if (!joinScreen.classList.contains('hidden')) startMenuMusic();
-  else if (!gameScreen.classList.contains('hidden')) startBattleMusic();
 }, { passive: true });
 document.addEventListener('keydown', () => {
   if (!joinScreen.classList.contains('hidden')) startMenuMusic();
-  else if (!gameScreen.classList.contains('hidden')) startBattleMusic();
 });
 let lastState = null;
 let stateReceivedAt = 0;
 let mouse = { x: innerWidth / 2, y: innerHeight / 2, down: false };
 let keys = Object.create(null);
 const touchInput = { moveX: 0, moveY: 0, moveAngle: 0, moveMagnitude: 0, moveActive: false, aimAngle: 0, aimActive: false, fire: false, stop: false };
+const MOBILE_CONTROLS_KEY = 'predel-mobile-controls-v1';
+const DEFAULT_MOBILE_CONTROLS = Object.freeze({ stickSize: 100, moveSensitivity: 100, aimSensitivity: 100, deadzone: 12, opacity: 72, fov: 100 });
+const MOBILE_CONTROL_LIMITS = {
+  stickSize: [70, 140], moveSensitivity: [50, 150], aimSensitivity: [40, 160],
+  deadzone: [4, 25], opacity: [25, 100], fov: [65, 100]
+};
+function clampMobileControl(key, value) {
+  const [min, max] = MOBILE_CONTROL_LIMITS[key] || [0, 100];
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : DEFAULT_MOBILE_CONTROLS[key];
+}
+function loadMobileControls() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(MOBILE_CONTROLS_KEY) || 'null');
+    if (!saved || typeof saved !== 'object') return { ...DEFAULT_MOBILE_CONTROLS };
+    return Object.fromEntries(Object.keys(DEFAULT_MOBILE_CONTROLS).map(key => [key, clampMobileControl(key, saved[key] ?? DEFAULT_MOBILE_CONTROLS[key])]));
+  } catch { return { ...DEFAULT_MOBILE_CONTROLS }; }
+}
+let mobileControls = loadMobileControls();
+function getMobileWorldZoom() {
+  if (!(window.matchMedia?.('(pointer: coarse)').matches || navigator.maxTouchPoints > 0)) return 1;
+  return clampMobileControl('fov', mobileControls.fov) / 100;
+}
+function applyMobileControlSettings() {
+  const root = document.documentElement;
+  root.style.setProperty('--touch-stick-scale', String(mobileControls.stickSize / 100));
+  root.style.setProperty('--touch-stick-opacity', String(mobileControls.opacity / 100));
+  root.style.setProperty('--touch-fire-scale', String(.85 + (mobileControls.stickSize / 100) * .15));
+}
+function saveMobileControls() {
+  try { localStorage.setItem(MOBILE_CONTROLS_KEY, JSON.stringify(mobileControls)); } catch {}
+  applyMobileControlSettings();
+}
+applyMobileControlSettings();
 let touchMovePointer = null, touchAimPointer = null, touchFirePointer = null, touchStopPointer = null, lastUpInput = false;
 let wDownAt = 0;
 const DEFAULT_BALANCE_SETTINGS = { mobDamage: 0, mobHp: 0, reward: 0 };
@@ -611,7 +682,53 @@ function saveKeybinds() {
   $('controls-saved').textContent = 'Раскладка управления сохранена.';
 }
 renderControlSummaries();
-$('open-controls').addEventListener('click', () => { listeningBinding = null; $('controls-saved').textContent = ''; renderKeybinds(); $('controls-modal').classList.remove('hidden'); });
+const MOBILE_CONTROL_RANGES = [
+  ['phone-stick-size', 'stickSize'],
+  ['phone-move-sensitivity', 'moveSensitivity'],
+  ['phone-aim-sensitivity', 'aimSensitivity'],
+  ['phone-deadzone', 'deadzone'],
+  ['phone-stick-opacity', 'opacity'],
+  ['phone-fov', 'fov']
+];
+function renderMobileControlSettings() {
+  for (const [id, key] of MOBILE_CONTROL_RANGES) {
+    const input = $(id), output = $(`${id}-value`);
+    if (!input || !output) continue;
+    input.value = String(mobileControls[key]);
+    output.textContent = `${mobileControls[key]}%`;
+  }
+  applyMobileControlSettings();
+}
+function selectControlsTab(tab) {
+  const mobile = tab === 'mobile';
+  $('desktop-controls-panel')?.classList.toggle('hidden', mobile);
+  $('mobile-controls-panel')?.classList.toggle('hidden', !mobile);
+  $('controls-tab-desktop')?.classList.toggle('active', !mobile);
+  $('controls-tab-mobile')?.classList.toggle('active', mobile);
+  $('controls-tab-desktop')?.setAttribute('aria-selected', String(!mobile));
+  $('controls-tab-mobile')?.setAttribute('aria-selected', String(mobile));
+}
+document.querySelectorAll('[data-controls-tab]').forEach(button => button.addEventListener('click', () => selectControlsTab(button.dataset.controlsTab)));
+for (const [id, key] of MOBILE_CONTROL_RANGES) {
+  $(id)?.addEventListener('input', () => {
+    mobileControls[key] = clampMobileControl(key, $(id).value);
+    $(`${id}-value`).textContent = `${mobileControls[key]}%`;
+    saveMobileControls();
+    $('controls-saved').textContent = 'Настройки телефона сохранены.';
+  });
+}
+$('reset-phone-controls')?.addEventListener('click', () => {
+  mobileControls = { ...DEFAULT_MOBILE_CONTROLS };
+  saveMobileControls(); renderMobileControlSettings();
+  $('controls-saved').textContent = 'Настройки телефона восстановлены.';
+});
+$('open-controls').addEventListener('click', () => {
+  listeningBinding = null;
+  $('controls-saved').textContent = '';
+  renderKeybinds(); renderMobileControlSettings();
+  selectControlsTab(isMobileUiProfile() ? 'mobile' : 'desktop');
+  $('controls-modal').classList.remove('hidden');
+});
 function closeControls() { listeningBinding = null; $('controls-modal').classList.add('hidden'); }
 $('close-controls').addEventListener('click', closeControls);
 $('close-controls-done').addEventListener('click', closeControls);
@@ -704,7 +821,7 @@ async function enterGame(mode) {
     button.textContent = originalLabel;
     $('solo-button').innerHTML = 'Начать одиночную игру <span>↗</span>';
     $('join-button').textContent = 'Создать / подключиться <span>↗</span>';
-    if (siege) $('start-siege-button').textContent = 'Принять';
+    if (siege) $('start-siege-button').textContent = 'НАЧАТЬ ОСАДУ ↗';
     if (blitz) $('start-blitz-button').textContent = 'НАЧАТЬ БЛИЦ ↗';
   }
 }
@@ -961,27 +1078,37 @@ function updateTouchStick(stick, event, kind) {
   const dy = event.clientY - (rect.top + rect.height / 2);
   const length = Math.hypot(dx, dy) || 1;
   const scale = Math.min(1, radius / length);
-  const nx = (dx * scale) / radius;
-  const ny = (dy * scale) / radius;
+  const rawNX = (dx * scale) / radius;
+  const rawNY = (dy * scale) / radius;
   const knob = stick.querySelector('.touch-stick-knob');
-  if (knob) knob.style.transform = `translate(${nx * radius}px, ${ny * radius}px)`;
+  if (knob) knob.style.transform = `translate(${rawNX * radius}px, ${rawNY * radius}px)`;
   if (kind === 'move') {
-    const rawMagnitude = Math.min(1, Math.hypot(nx, ny));
-    const deadzone = 0.12;
-    touchInput.moveX = rawMagnitude <= deadzone ? 0 : nx;
-    touchInput.moveY = rawMagnitude <= deadzone ? 0 : ny;
-    touchInput.moveActive = rawMagnitude > deadzone;
-    touchInput.moveMagnitude = touchInput.moveActive ? Math.min(1, (rawMagnitude - deadzone) / (1 - deadzone)) : 0;
+    const sensitivity = mobileControls.moveSensitivity / 100;
+    const rawMagnitude = Math.min(1, Math.hypot(rawNX, rawNY));
+    const adjustedMagnitude = Math.min(1, rawMagnitude * sensitivity);
+    const direction = Math.atan2(rawNY, rawNX);
+    const nx = Math.cos(direction) * adjustedMagnitude;
+    const ny = Math.sin(direction) * adjustedMagnitude;
+    const deadzone = mobileControls.deadzone / 100;
+    touchInput.moveX = adjustedMagnitude <= deadzone ? 0 : nx;
+    touchInput.moveY = adjustedMagnitude <= deadzone ? 0 : ny;
+    touchInput.moveActive = adjustedMagnitude > deadzone;
+    touchInput.moveMagnitude = touchInput.moveActive ? Math.min(1, (adjustedMagnitude - deadzone) / (1 - deadzone)) : 0;
     if (touchInput.moveActive) {
-      touchInput.moveAngle = Math.atan2(ny, nx);
+      touchInput.moveAngle = direction;
       touchInput.stop = false;
     } else {
       // Centering the stick is a neutral command with immediate braking.
       touchInput.stop = true;
     }
   } else {
-    if (Math.hypot(nx, ny) > 0.18) {
-      touchInput.aimAngle = Math.atan2(ny, nx);
+    const rawMagnitude = Math.hypot(rawNX, rawNY);
+    // Higher aim sensitivity lets a smaller stick displacement engage aiming;
+    // lower values deliberately require a larger, steadier thumb movement.
+    const sensitivity = mobileControls.aimSensitivity / 100;
+    const threshold = Math.max(.035, (mobileControls.deadzone / 100) / sensitivity);
+    if (rawMagnitude > threshold) {
+      touchInput.aimAngle = Math.atan2(rawNY, rawNX);
       touchInput.aimActive = true;
     }
   }
@@ -1284,6 +1411,10 @@ function renderChat(messages) {
 }
 
 function worldToScreen(x, y, camera) { return { x: x - camera.x + canvasW / 2, y: y - camera.y + canvasH / 2 }; }
+function worldCullMargin(base = 0) {
+  const zoom = getMobileWorldZoom();
+  return base + Math.max(canvasW, canvasH) * (1 / zoom - 1) / 2;
+}
 
 function angleDelta(from, to) {
   let delta = (to - from + Math.PI) % (Math.PI * 2);
@@ -1395,7 +1526,8 @@ function drawSafeZone(camera) {
   if (!state?.safeZone) return;
   const z = state.safeZone, p = worldToScreen(z.x, z.y, camera);
   const r = z.radius;
-  if (p.x < -r-24 || p.y < -r-24 || p.x > canvasW+r+24 || p.y > canvasH+r+24) return;
+  const margin = worldCullMargin(r + 24);
+  if (p.x < -margin || p.y < -margin || p.x > canvasW + margin || p.y > canvasH + margin) return;
   // Keep the safe-zone boundary visible without repainting a huge translucent
   // radial-gradient disk every frame. The old full-radius fill was expensive
   // on integrated GPUs and high-DPI canvases.
@@ -1449,7 +1581,8 @@ function getBaseSprite() {
 function drawStation(s, camera) {
   const p = worldToScreen(s.x, s.y, camera);
   if (s.base) {
-    if (p.x < -390 || p.y < -390 || p.x > canvasW + 390 || p.y > canvasH + 390) return;
+    const margin = worldCullMargin(390);
+    if (p.x < -margin || p.y < -margin || p.x > canvasW + margin || p.y > canvasH + margin) return;
     const base = getBaseSprite();
     const baseWidth = 760;
     const baseHeight = baseWidth * ((base.naturalHeight || base.height) / Math.max(1, (base.naturalWidth || base.width)));
@@ -1458,7 +1591,8 @@ function drawStation(s, camera) {
     ctx.fillText('БАЗА ГЕЛИОС', p.x, p.y + baseHeight / 2 + 22);
     return;
   }
-  if (p.x < -140 || p.y < -140 || p.x > canvasW + 140 || p.y > canvasH + 140) return;
+  const margin = worldCullMargin(140);
+  if (p.x < -margin || p.y < -margin || p.x > canvasW + margin || p.y > canvasH + margin) return;
   const t = performance.now() * 0.00006;
   ctx.save();
   ctx.translate(p.x, p.y);
@@ -1542,7 +1676,8 @@ function getAsteroidSprite(a) {
 function drawAsteroid(a, camera) {
   const p = worldToScreen(a.x, a.y, camera);
   const r = a.r;
-  if (p.x < -r - 20 || p.y < -r - 20 || p.x > canvasW + r + 20 || p.y > canvasH + r + 20) return;
+  const margin = worldCullMargin(r + 20);
+  if (p.x < -margin || p.y < -margin || p.x > canvasW + margin || p.y > canvasH + margin) return;
   const sprite = getAsteroidSprite(a);
   const spin = ((a.seed || 0) % 2 ? 1 : -1) * performance.now() * .000012;
   ctx.save();
@@ -1759,7 +1894,8 @@ function drawWorldBoundary(camera) {
 
 function drawShip(entity, camera, enemy = false) {
   const p = worldToScreen(entity.x, entity.y, camera);
-  if (p.x < -125 || p.y < -125 || p.x > canvasW + 125 || p.y > canvasH + 125) return;
+  const margin = worldCullMargin(125);
+  if (p.x < -margin || p.y < -margin || p.x > canvasW + margin || p.y > canvasH + margin) return;
   const hullId = enemy ? 'fast' : (entity.hullId || 'fast');
   const enemyType = enemy ? entity.type : 'scout';
   const spec = enemy ? null : (SHIPS[hullId] || SHIPS.fast);
@@ -1868,7 +2004,8 @@ function getBulletSprite(kind, color) {
 
 function drawBullet(b, camera) {
   const p = worldToScreen(b.x, b.y, camera);
-  if (p.x < -32 || p.y < -32 || p.x > canvasW + 32 || p.y > canvasH + 32) return;
+  const margin = worldCullMargin(32);
+  if (p.x < -margin || p.y < -margin || p.x > canvasW + margin || p.y > canvasH + margin) return;
   const kind = b.kind || 'laser';
   const tier = Number(b.weaponLevel) || 1;
   const color = b.team === 'enemy' ? '#ff778e' : weaponTierColor(tier);
@@ -1884,7 +2021,8 @@ function drawBullet(b, camera) {
 }
 function drawSiegeBoss(entity, camera) {
   const p = worldToScreen(entity.x, entity.y, camera);
-  if (p.x < -150 || p.y < -150 || p.x > canvasW + 150 || p.y > canvasH + 150) return;
+  const margin = worldCullMargin(150);
+  if (p.x < -margin || p.y < -margin || p.x > canvasW + margin || p.y > canvasH + margin) return;
   const pulse = .9 + .1 * Math.sin(performance.now() * .004);
   const radius = entity.radius || 62;
   ctx.save();
@@ -1983,7 +2121,8 @@ function drawAsteroidShatters(now, camera) {
       const drag = 1 - t * .38;
       const sx = origin.x + shard.x + shard.vx * t * .72;
       const sy = origin.y + shard.y + shard.vy * t * .72 + 34 * t * t;
-      if (sx < -80 || sy < -80 || sx > canvasW + 80 || sy > canvasH + 80) continue;
+      const margin = worldCullMargin(80);
+      if (sx < -margin || sy < -margin || sx > canvasW + margin || sy > canvasH + margin) continue;
       ctx.save();
       ctx.translate(sx, sy);
       ctx.rotate(shard.angle + shard.spin * t);
@@ -2040,6 +2179,13 @@ function draw(now) {
   const visualMe = predict(me);
   const camera = { x: visualMe.x, y: visualMe.y };
   drawBackground();
+  // Phone FOV zooms the world out around the ship while keeping HUD, radar,
+  // touch controls and the aim reticle at their normal screen size.
+  const worldZoom = getMobileWorldZoom();
+  ctx.save();
+  ctx.translate(canvasW / 2, canvasH / 2);
+  ctx.scale(worldZoom, worldZoom);
+  ctx.translate(-canvasW / 2, -canvasH / 2);
   drawSafeZone(camera);
   for (const s of state.stations) drawStation(s, camera);
   for (const a of state.asteroids) drawAsteroid(a, camera);
@@ -2056,6 +2202,7 @@ function draw(now) {
   drawExplosions(now, camera);
   drawAsteroidShatters(now, camera);
   drawWorldBoundary(camera);
+  ctx.restore();
   // Reticle.
   ctx.strokeStyle = 'rgba(177,239,255,.82)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.arc(mouse.x, mouse.y, 9, 0, Math.PI * 2); ctx.moveTo(mouse.x - 15, mouse.y); ctx.lineTo(mouse.x - 5, mouse.y); ctx.moveTo(mouse.x + 5, mouse.y); ctx.lineTo(mouse.x + 15, mouse.y); ctx.moveTo(mouse.x, mouse.y - 15); ctx.lineTo(mouse.x, mouse.y - 5); ctx.moveTo(mouse.x, mouse.y + 5); ctx.lineTo(mouse.x, mouse.y + 15); ctx.stroke();

@@ -13,8 +13,14 @@ assert.equal(/class="menu-section-title"/.test(nav), false, 'Navigation section 
 assert.equal(html.includes('id="menu-base-preview"'), false, 'Main-menu base preview canvas must be removed');
 assert.equal(html.includes('class="menu-shield-ring"'), false, 'Main-menu base shield ring must be removed');
 assert.equal(js.includes('renderMenuBasePreview'), false, 'Obsolete base preview rendering must be removed');
-assert.ok(fs.existsSync(path.join(root, 'menu-purple-space.webp')), 'Purple-space background asset is required');
-assert.ok(/\.join-screen\s*\{[^}]*url\(['"]menu-purple-space\.webp['"]\)/s.test(css), 'Main menu must use the supplied purple-space background');
+for (const asset of ['menu-space-01.png','menu-space-02.png','menu-space-03.png']) {
+  assert.ok(fs.existsSync(path.join(root, 'menu-backgrounds', asset)), `Supplied menu background ${asset} must be bundled`);
+}
+assert.match(html, /id="menu-background-a"/, 'first background transition layer exists');
+assert.match(html, /id="menu-background-b"/, 'second background transition layer exists');
+assert.match(js, /const MENU_BACKGROUND_IMAGES = \[[\s\S]*?menu-space-01\.png[\s\S]*?menu-space-02\.png[\s\S]*?menu-space-03\.png[\s\S]*?\]/, 'all supplied backgrounds are part of the gallery');
+assert.match(js, /setInterval\(\(\) => \{[\s\S]*?rotateMenuBackground\(false\)[\s\S]*?\}, 20000\)/, 'background changes every 20 seconds');
+assert.match(css, /\.menu-background-layer\s*\{[^}]*background-size:\s*cover/s, 'original images are cover-cropped without upscaling distortions');
 
 const flight = html.match(/id="menu-flight-summary">([\s\S]*?)<\/p>/)?.[1] || '';
 const shop = html.match(/id="menu-purchase-summary">([\s\S]*?)<\/p>/)?.[1] || '';

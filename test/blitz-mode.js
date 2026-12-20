@@ -23,6 +23,7 @@ const winner = rules.chooseWinner([
 ]);
 assert.equal(winner.id, 'b', 'score breaks a tie in kills');
 assert.match(server, /'solo', 'siege', 'blitz'/, 'server accepts the Blitz mode');
+assert.match(server, /const BLITZ_RULES = require\('\.\/blitz-rules\.js'\)/, 'server must import the rules used by the Blitz lifecycle');
 assert.match(server, /room\.blitz\.endAt = startedAt \+ BLITZ_RULES\.BLITZ_DURATION_MS/, 'server owns the end timer');
 assert.match(server, /BLITZ_RULES\.chooseWinner/, 'server chooses the match winner authoritatively');
 assert.match(html, /БЛИЦ: ОХОТА ЗА ГОЛОВАМИ/);

@@ -13,6 +13,7 @@ const { WebSocketServer, WebSocket } = require('ws');
 const SHIP_TYPES = require('./ships.js');
 const GAME_RULES = require('./game-rules.js');
 const SIEGE_RULES = require('./siege-rules.js');
+const BLITZ_RULES = require('./blitz-rules.js');
 
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT || 8080);
@@ -41,6 +42,7 @@ const MIME = {
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.ogg': 'audio/ogg',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.webp': 'image/webp',

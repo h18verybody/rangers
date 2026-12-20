@@ -25,7 +25,9 @@
   </section>
   <span class="visually-hidden" aria-hidden="true"></span>
   <div id="join-screen" class="join-screen">
-    <div class="join-backdrop"></div>
+    <div id="menu-background-a" class="menu-background-layer is-visible" aria-hidden="true"></div>
+    <div id="menu-background-b" class="menu-background-layer" aria-hidden="true"></div>
+    <div class="join-backdrop" aria-hidden="true"></div>
     <div class="menu-shell">
       <header class="menu-header" data-ui-editable="menu-header" data-ui-label="Шапка главного меню">
         <div class="menu-brand">
@@ -39,7 +41,7 @@
         <div class="music-control-wrap" data-ui-editable="menu-music-control" data-ui-label="Музыка и громкость">
           <button id="menu-music-toggle" class="menu-music-toggle" type="button" aria-pressed="true"><span id="menu-music-label">♫ МУЗЫКА ВКЛ.</span></button>
           <div class="menu-music-volume-popover"><label for="menu-music-volume"><span>ГРОМКОСТЬ</span><output id="menu-music-volume-value">28%</output></label><input id="menu-music-volume" type="range" min="0" max="100" step="1" value="28" aria-label="Громкость музыки" /></div>
-        </div><div class="menu-version-pill" data-ui-editable="menu-version" data-ui-label="Версия игры">0.5.34 <span>HUD / BLITZ / AUDIO</span></div>
+        </div><div class="menu-version-pill" data-ui-editable="menu-version" data-ui-label="Версия игры">0.5.35 <span>HUD / BLITZ / MOBILE FOV</span></div>
       </header>
 
       <nav class="menu-nav" data-ui-editable="menu-nav" data-ui-label="Навигация главного меню" aria-label="Главное меню">
@@ -87,7 +89,7 @@
         <div class="menu-ship-heading"><div class="menu-section-title"><span>АНГАР · ДОК 07</span><b>ВЫБЕРИ КОРАБЛЬ ДЛЯ ВЫЛЕТА</b></div><p>Пять корпусов · пять стилей боя</p></div>
         <div id="ship-cards" class="ship-cards" data-ui-editable="menu-hangar-grid" data-ui-label="Карточки выбора корабля" aria-label="Выбор корпуса"></div>
       </section>
-      <footer class="menu-footer" data-ui-editable="menu-footer" data-ui-label="Нижняя панель главного меню"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.34</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+      <footer class="menu-footer" data-ui-editable="menu-footer" data-ui-label="Нижняя панель главного меню"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.35</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
     </div>
     <div id="lobbies-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="lobbies-title">
       <div class="settings-backdrop" data-close-lobbies></div>
@@ -127,6 +129,7 @@
               <h3>ОСАДА ГЕЛИОСА</h3>
               <p>Защищай центральную базу от пятнадцати нарастающих волн пиратов. Между атаками пополняй ресурсы и улучшай корабль. После последней волны появится босс — Пожиратель Гелиоса.</p>
               <small>До 8 пилотов · поражение при уничтожении базы · победа после убийства босса</small>
+              <button id="start-siege-button" class="primary-button mode-card-start" type="button">НАЧАТЬ ОСАДУ ↗</button>
             </div>
           </article>
           <article class="mode-option mode-option-blitz">
@@ -139,12 +142,11 @@
               <button id="start-blitz-button" class="primary-button blitz-start-button" type="button">НАЧАТЬ БЛИЦ ↗</button>
             </div>
           </article>
-          <p class="mode-select-hint">Для «Осады Гелиоса» используй кнопку «Принять». Для блица нажми «Начать блиц». Код комнаты для подключения должен быть введён в главном меню.</p>
+          <p class="mode-select-hint">Запусти выбранный сценарий кнопкой внутри его карточки. Код комнаты для подключения вводится в главном меню.</p>
           <p id="mode-select-error" class="settings-saved" aria-live="polite"></p>
         </div>
         <footer class="settings-actions mode-select-actions">
           <button id="close-mode-select-footer" class="secondary-button" type="button">Выйти</button>
-          <button id="start-siege-button" class="primary-button" type="button">Принять</button>
         </footer>
       </section>
     </div>
@@ -164,13 +166,32 @@
       <div class="settings-backdrop" data-close-controls></div>
       <section class="settings-card controls-card" data-ui-editable="controls-settings-window" data-ui-label="Окно настройки управления">
         <header class="settings-card-header"><div><span class="eyebrow">ПЕРСОНАЛИЗАЦИЯ</span><h2 id="controls-title">НАСТРОЙКА УПРАВЛЕНИЯ</h2></div><button id="close-controls" class="settings-close" type="button" aria-label="Закрыть">×</button></header>
-        <p class="settings-description">Нажми «Изменить», затем нужную клавишу. На телефоне: левый стик — движение, правый — прицел, кнопка «Огонь» — стрельба.</p>
-        <div id="control-bindings" class="control-bindings"></div>
-        <label class="fire-heading-option" for="fire-heading-mode">
-          <input id="fire-heading-mode" type="checkbox" />
-          <span><b>Стрельба в направлении носа корабля</b><small>По умолчанию стрельба направляется к курсору. При включении — строго по текущему курсу корабля.</small></span>
-        </label>
-        <footer class="settings-actions"><button id="reset-controls" class="secondary-button" type="button">Восстановить по умолчанию</button><button id="close-controls-done" class="primary-button" type="button">Готово</button></footer>
+        <nav class="controls-device-tabs" role="tablist" aria-label="Устройство управления">
+          <button id="controls-tab-desktop" class="active" type="button" role="tab" aria-selected="true" aria-controls="desktop-controls-panel" data-controls-tab="desktop">КОМПЬЮТЕР</button>
+          <button id="controls-tab-mobile" type="button" role="tab" aria-selected="false" aria-controls="mobile-controls-panel" data-controls-tab="mobile">ТЕЛЕФОН</button>
+        </nav>
+        <section id="desktop-controls-panel" class="controls-device-panel" role="tabpanel" aria-labelledby="controls-tab-desktop">
+          <p class="settings-description">Назначь клавиши и кнопки мыши для игры на компьютере.</p>
+          <div id="control-bindings" class="control-bindings"></div>
+          <label class="fire-heading-option" for="fire-heading-mode">
+            <input id="fire-heading-mode" type="checkbox" />
+            <span><b>Стрельба в направлении носа корабля</b><small>По умолчанию стрельба направляется к курсору. При включении — строго по текущему курсу корабля.</small></span>
+          </label>
+          <button id="reset-controls" class="secondary-button controls-reset-button" type="button">Сбросить клавиши</button>
+        </section>
+        <section id="mobile-controls-panel" class="controls-device-panel hidden" role="tabpanel" aria-labelledby="controls-tab-mobile">
+          <p class="settings-description">Настройки сенсорного управления. Изменения применяются сразу и сохраняются на этом устройстве.</p>
+          <div class="mobile-control-ranges">
+            <label class="mobile-control-range" for="phone-stick-size"><span><b>Размер джойстиков</b><output id="phone-stick-size-value">100%</output></span><input id="phone-stick-size" type="range" min="70" max="140" step="5" value="100"></label>
+            <label class="mobile-control-range" for="phone-move-sensitivity"><span><b>Чувствительность движения</b><output id="phone-move-sensitivity-value">100%</output></span><input id="phone-move-sensitivity" type="range" min="50" max="150" step="5" value="100"></label>
+            <label class="mobile-control-range" for="phone-aim-sensitivity"><span><b>Чувствительность прицела</b><output id="phone-aim-sensitivity-value">100%</output></span><input id="phone-aim-sensitivity" type="range" min="40" max="160" step="5" value="100"></label>
+            <label class="mobile-control-range" for="phone-deadzone"><span><b>Мёртвая зона стика</b><output id="phone-deadzone-value">12%</output></span><input id="phone-deadzone" type="range" min="4" max="25" step="1" value="12"></label>
+            <label class="mobile-control-range" for="phone-stick-opacity"><span><b>Прозрачность стиков</b><output id="phone-stick-opacity-value">72%</output></span><input id="phone-stick-opacity" type="range" min="25" max="100" step="5" value="72"></label>
+            <label class="mobile-control-range mobile-fov-range" for="phone-fov"><span><b>Поле обзора карты</b><output id="phone-fov-value">100%</output></span><input id="phone-fov" type="range" min="65" max="100" step="1" value="100"><small>Меньше масштаб — больше пространства видно вокруг корабля.</small></label>
+          </div>
+          <button id="reset-phone-controls" class="secondary-button controls-reset-button" type="button">Сбросить настройки телефона</button>
+        </section>
+        <footer class="settings-actions controls-footer"><button id="close-controls-done" class="primary-button" type="button">Готово</button></footer>
         <p id="controls-saved" class="settings-saved" aria-live="polite"></p>
       </section>
     </div>
@@ -320,7 +341,6 @@
     <button id="ui-editor-restore" class="ui-editor-restore hidden" type="button">⚙ Показать редактор</button>
   </main>
   <audio id="menu-music" src="menu-ambient.ogg" loop preload="none"></audio>
-  <audio id="battle-music" src="battle-combat.ogg" loop preload="none"></audio>
   <script src="orientation-lock.js"></script>
   <script src="ships.js"></script>
   <script src="aim-utils.js"></script>

@@ -2432,3 +2432,192 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
   #join-form .menu-solo-secondary,
   #join-form .menu-modes-button { flex-basis:36px; height:36px; min-height:36px; }
 }
+
+
+/* 0.5.35 — rotating full-resolution main-menu backgrounds. */
+.join-screen {
+  isolation:isolate;
+  background-color:#030914 !important;
+  background-image:none !important;
+}
+.menu-background-layer {
+  position:absolute;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  background-color:#030914;
+  background-image:none;
+  background-position:center center;
+  background-size:cover;
+  background-repeat:no-repeat;
+  image-rendering:auto;
+  opacity:0;
+  transition:opacity 1.15s ease;
+  will-change:opacity;
+}
+.menu-background-layer.is-visible { opacity:1; }
+.join-backdrop {
+  position:absolute;
+  inset:0;
+  z-index:1;
+  pointer-events:none;
+}
+.menu-shell { z-index:2; }
+@media (max-aspect-ratio: 4/3) {
+  .menu-background-layer { background-position:54% center; }
+}
+@media (max-width: 760px) {
+  .menu-background-layer { background-position:center center; }
+}
+
+/* The right identity rail is 35% narrower on landscape phones. Keep the form
+   in a vertical stack and let its own panel scroll instead of clipping actions. */
+@media (pointer:coarse) and (orientation:landscape) and (max-height:620px),
+       (hover:none) and (orientation:landscape) and (max-height:620px) {
+  .menu-pilot-panel {
+    width:65% !important;
+    min-width:0 !important;
+    max-width:100%;
+    justify-self:end;
+    align-self:stretch;
+    padding:6px !important;
+    overflow-x:hidden !important;
+    overflow-y:auto !important;
+    overscroll-behavior:contain;
+  }
+  #join-form {
+    display:flex !important;
+    flex-direction:column !important;
+    align-items:stretch !important;
+    justify-content:flex-start !important;
+    width:100%;
+    height:auto !important;
+    min-height:100%;
+    overflow:visible !important;
+    gap:4px !important;
+  }
+  #join-form .menu-section-title {
+    display:flex;
+    flex:0 0 auto;
+    flex-direction:column;
+    align-items:flex-start;
+    gap:2px;
+    margin:0 0 2px;
+    padding-bottom:4px;
+  }
+  #join-form .menu-section-title span { font-size:7px; }
+  #join-form .menu-section-title b { font-size:clamp(8px,1.2vw,11px); }
+  #join-form > label:not(.private-lobby-option) {
+    display:block !important;
+    flex:0 0 auto;
+    margin:2px 0 0;
+    font-size:clamp(7px,.8vw,10px);
+    line-height:1.15;
+  }
+  #pilot-name,#room-code {
+    display:block;
+    box-sizing:border-box;
+    flex:0 0 30px;
+    width:100%;
+    height:30px;
+    min-height:30px;
+    padding:0 7px;
+    font-size:clamp(8px,.85vw,10px);
+  }
+  #join-form .private-lobby-option {
+    display:flex;
+    flex:0 0 27px;
+    min-height:27px;
+    width:100%;
+    align-items:center;
+    padding:2px 4px;
+  }
+  #join-form .private-lobby-option small { display:none; }
+  #join-form .menu-connect-button,
+  #join-form .menu-solo-secondary,
+  #join-form .menu-modes-button {
+    display:flex !important;
+    box-sizing:border-box;
+    flex:0 0 32px !important;
+    width:100% !important;
+    min-width:0;
+    min-height:32px !important;
+    height:32px !important;
+    justify-content:space-between;
+    align-items:center;
+    margin:0 !important;
+    padding:4px 7px !important;
+    font-size:clamp(7px,.82vw,10px) !important;
+    line-height:1.1;
+    white-space:normal;
+    text-align:left;
+  }
+  #join-form .menu-lobbies-button,
+  #join-form .menu-form-hint { display:none !important; }
+  #join-form #join-error {
+    display:block;
+    flex:0 0 auto;
+    min-height:0;
+    margin:0;
+    font-size:7px;
+    line-height:1.15;
+  }
+}
+
+/* 0.5.35 — each scenario owns its start action; no generic Accept button. */
+.mode-option-copy { min-width:0; }
+.mode-card-start {
+  display:block;
+  width:100%;
+  min-width:0;
+  min-height:38px;
+  margin-top:12px;
+  padding:8px 12px;
+  text-align:center;
+}
+#start-siege-button {
+  width:100%;
+  min-width:0;
+  background:linear-gradient(135deg,#7440a7,#3c65a8);
+  border-color:rgba(196,146,255,.7);
+}
+#start-siege-button:hover { filter:brightness(1.13); }
+.mode-select-actions { grid-template-columns:minmax(0,1fr); }
+.mode-select-actions #close-mode-select-footer { width:100%; }
+@media (max-width:760px) {
+  .mode-card-start { min-height:36px; margin-top:8px; padding:7px 8px; font-size:10px; }
+  .mode-select-actions { grid-template-columns:minmax(0,1fr); }
+}
+
+/* 0.5.35 — device-specific controls and mobile FOV tuning */
+.controls-card { display:flex; flex-direction:column; gap:10px; }
+.controls-device-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; padding:4px; background:rgba(3,14,25,.75); border:1px solid rgba(100,190,228,.22); }
+.controls-device-tabs button { min-height:38px; width:100%; border:1px solid rgba(109,186,222,.26); background:rgba(12,34,51,.88); color:#a9c8d8; font:800 10px ui-monospace,monospace; letter-spacing:.08em; cursor:pointer; }
+.controls-device-tabs button.active { color:#e7f8ff; border-color:#4ac8ff; background:linear-gradient(135deg,rgba(23,115,157,.78),rgba(22,62,92,.94)); box-shadow:inset 0 0 18px rgba(80,202,255,.12); }
+.controls-device-panel { min-width:0; }
+.controls-device-panel.hidden { display:none !important; }
+.controls-reset-button { width:100%; min-height:38px; }
+.controls-footer { display:grid; grid-template-columns:minmax(0,1fr); }
+.controls-footer > button { width:100%; min-height:42px; }
+.mobile-control-ranges { display:grid; gap:9px; margin:10px 0 12px; }
+.mobile-control-range { display:grid; gap:7px; min-width:0; padding:10px 11px; border:1px solid rgba(100,190,228,.22); background:rgba(8,27,42,.66); }
+.mobile-control-range > span { display:flex; align-items:center; justify-content:space-between; gap:10px; color:#d5eaf5; font-size:11px; }
+.mobile-control-range output { flex:none; color:#70d9ff; font:800 11px ui-monospace,monospace; }
+.mobile-control-range input[type="range"] { width:100%; min-width:0; accent-color:#4fcaff; }
+.mobile-control-range small { color:#89aabb; font-size:9px; line-height:1.4; }
+@media (max-width:600px) {
+  .controls-card { width:min(520px,calc(100vw - 18px)); max-height:calc(100svh - 18px - var(--safe-top) - var(--safe-bottom)); overflow-y:auto; overscroll-behavior:contain; }
+  .controls-device-tabs button { min-height:42px; font-size:9px; }
+  .mobile-control-range { padding:9px; }
+  .mobile-control-range > span { font-size:10px; }
+}
+
+/* User controls scale only the touch controls; screen overlays remain fixed. */
+@media (pointer:coarse), (hover:none) and (max-width:900px) {
+  .touch-move-stick { width:calc(112px * var(--touch-stick-scale, 1)) !important; height:calc(112px * var(--touch-stick-scale, 1)) !important; opacity:var(--touch-stick-opacity, .72); }
+  .touch-move-stick .touch-stick-knob { width:calc(44px * var(--touch-stick-scale, 1)) !important; height:calc(44px * var(--touch-stick-scale, 1)) !important; }
+  .touch-aim-stick { width:calc(96px * var(--touch-stick-scale, 1)) !important; height:calc(96px * var(--touch-stick-scale, 1)) !important; opacity:var(--touch-stick-opacity, .72); }
+  .touch-aim-stick .touch-stick-knob { width:calc(38px * var(--touch-stick-scale, 1)) !important; height:calc(38px * var(--touch-stick-scale, 1)) !important; }
+  .touch-fire-button { width:calc(66px * var(--touch-fire-scale, 1)) !important; height:calc(66px * var(--touch-fire-scale, 1)) !important; }
+  .touch-stop-button { transform-origin:center; scale:var(--touch-fire-scale, 1); }
+}
