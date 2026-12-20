@@ -22,7 +22,7 @@
           </div>
         </div>
         <div class="menu-header-status"><span class="live-dot"></span> СВОБОДНЫЙ КОСМОС <i>·</i> SOLO / CO-OP ДО 8 ПИЛОТОВ</div>
-        <div class="menu-version-pill">0.5.24 <span>REFERENCE HUD BUILD</span></div>
+        <div class="menu-version-pill">0.5.26 <span>PHONE UI PRESET</span></div>
       </header>
 
       <nav class="menu-nav" aria-label="Главное меню">
@@ -68,7 +68,7 @@
         <div class="menu-ship-heading"><div class="menu-section-title"><span>АНГАР · ДОК 07</span><b>ВЫБЕРИ КОРАБЛЬ ДЛЯ ВЫЛЕТА</b></div><p>Пять корпусов · пять стилей боя</p></div>
         <div id="ship-cards" class="ship-cards" aria-label="Выбор корпуса"></div>
       </section>
-      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.24</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.26</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
     </div>
     <div id="lobbies-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="lobbies-title">
       <div class="settings-backdrop" data-close-lobbies></div>
@@ -117,7 +117,7 @@
       <div class="settings-backdrop" data-close-controls></div>
       <section class="settings-card controls-card">
         <header class="settings-card-header"><div><span class="eyebrow">ПЕРСОНАЛИЗАЦИЯ</span><h2 id="controls-title">НАСТРОЙКА УПРАВЛЕНИЯ</h2></div><button id="close-controls" class="settings-close" type="button" aria-label="Закрыть">×</button></header>
-        <p class="settings-description">Нажми «Изменить», затем нужную клавишу. На телефоне: левый стик — движение, правый — прицел, кнопка «Огонь» — стрельба.</p>
+        <p class="settings-description">Нажми «Изменить», затем нужную клавишу. На телефоне: левый стик — полёт (вверх: тяга, вниз: разворот на 180°, влево/вправо: поворот); правый стик — прицел; «Огонь» — стрельба; «Стоп» — мгновенная остановка.</p>
         <div id="control-bindings" class="control-bindings"></div>
         <label class="fire-heading-option" for="fire-heading-mode">
           <input id="fire-heading-mode" type="checkbox" />
@@ -131,20 +131,21 @@
   <main id="game-screen" class="game-screen hidden">
     <canvas id="game-canvas"></canvas>
     <div id="touch-controls" class="touch-controls" aria-label="Сенсорное управление">
-      <div id="touch-move-stick" class="touch-stick touch-move-stick" data-ui-editable="touch-move" data-ui-label="Стик движения" role="group" aria-label="Движение корабля">
-        <span class="touch-stick-knob"></span><small>ДВИЖЕНИЕ</small>
+      <div id="touch-move-stick" class="touch-stick touch-move-stick" data-ui-editable="touch-move" data-ui-label="Стик полёта" role="group" aria-label="Полёт корабля: вверх — ускорение, влево и вправо — поворот, вниз — разворот на 180 градусов">
+        <span class="touch-stick-knob"></span><small>ПОЛЁТ</small>
       </div>
-      <div id="touch-aim-stick" class="touch-stick touch-aim-stick" data-ui-editable="touch-aim" data-ui-label="Стик прицела" role="group" aria-label="Направление прицела">
+      <div id="touch-aim-stick" class="touch-stick touch-aim-stick" data-ui-editable="touch-aim" data-ui-label="Стик прицела" role="group" aria-label="Прицел: направь стик в сторону цели">
         <span class="touch-stick-knob"></span><small>ПРИЦЕЛ</small>
       </div>
       <button id="touch-fire" class="touch-fire-button" data-ui-editable="touch-fire" data-ui-label="Кнопка огня" type="button" aria-label="Стрелять">ОГОНЬ</button>
       <button id="touch-stop" class="touch-stop-button" data-ui-editable="touch-stop" data-ui-label="Кнопка остановки" type="button" aria-label="Экстренная остановка">СТОП</button>
+      <span class="touch-flight-hint" aria-hidden="true">↑ ТЯГА · ↓ РЕВЕРС · ← → ПОВОРОТ</span>
       <span class="touch-heading-hint">Нос корабля — направление выстрела</span>
     </div>
     <div class="top-bar" data-ui-editable="topbar" data-ui-label="Верхняя панель">
       <div class="game-brand"><span class="mini-mark">✦</span><span>ПРЕДЕЛ <i>/ рейнджеры</i></span></div>
       <div class="sector-pill"><span class="live-dot"></span><span id="sector-name">СЕКТОР</span><b id="room-code-display">-----</b><button id="copy-room" title="Скопировать код комнаты">⧉</button></div>
-      <div class="top-actions"><span id="fps-display" class="fps-display">60 FPS</span><span id="ping-display" class="ping-display">— MS</span><span id="player-count">1 / 8 ПИЛОТОВ</span><button id="leave-button" class="ghost-button">Покинуть сектор ↗</button></div>
+      <div class="top-actions"><span id="fps-display" class="fps-display">60 FPS</span><span id="ping-display" class="ping-display">— MS</span><span id="player-count">1 / 8 ПИЛОТОВ</span><button id="mobile-chat-toggle" class="mobile-hud-action" type="button" aria-expanded="false" aria-controls="mobile-chat-panel">ЧАТ</button><button id="mobile-hangar-toggle" class="mobile-hud-action" type="button" aria-expanded="false" aria-controls="ship-change-panel">АНГАР</button><button id="leave-button" class="ghost-button">ВЫХОД</button></div>
     </div>
 
     <section id="siege-status" class="siege-status hidden" data-ui-editable="siege" data-ui-label="Статус осады" aria-live="polite" aria-label="Статус обороны Гелиоса">
@@ -204,7 +205,7 @@
 
     <div class="bottom-left" data-ui-editable="controls-hint" data-ui-label="Подсказка управления"><div id="game-control-summary" class="control-hint"></div></div>
     <div id="toast" class="toast" data-ui-editable="toast" data-ui-label="Всплывающие уведомления" aria-live="polite"></div>
-    <div class="bottom-right" data-ui-editable="chat" data-ui-label="Чат экипажа">
+    <div id="mobile-chat-panel" class="bottom-right" data-ui-editable="chat" data-ui-label="Чат экипажа">
       <div class="chat-box">
         <div id="chat-messages" class="chat-messages"></div>
         <form id="chat-form"><input id="chat-input" maxlength="180" placeholder="Сообщение экипажу…" autocomplete="off" /><button type="submit" title="Отправить">➤</button></form>
@@ -245,6 +246,7 @@
         </div>
       </section>
       <footer class="ui-editor-actions">
+        <button id="ui-editor-phone-preset" class="secondary-button" type="button">Пресет «Для телефона»</button>
         <button id="ui-editor-reset" class="secondary-button" type="button">Восстановить по умолчанию</button>
         <button id="ui-editor-done" class="primary-button" type="button">Сохранить и выйти</button>
       </footer>
@@ -253,6 +255,7 @@
   </main>
   <script src="ships.js"></script>
   <script src="aim-utils.js"></script>
+  <script src="touch-controls.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

@@ -577,7 +577,10 @@ $('leave-button').addEventListener('click', () => {
   sendRealtime({ type: 'leave' });
   if (realtimeSocket) { realtimeSocket.close(1000, 'Player left'); realtimeSocket = null; }
   session = null; state = null; lastState = null; previousEntityCache.clear(); keys = Object.create(null);
-  gameScreen.classList.add('hidden'); gameScreen.classList.remove('solo-mode', 'siege-mode');
+  resetAllTouchInputs();
+  gameScreen.classList.add('hidden'); gameScreen.classList.remove('solo-mode', 'siege-mode', 'mobile-chat-open', 'mobile-hangar-open');
+  $('mobile-chat-toggle')?.setAttribute('aria-expanded', 'false');
+  $('mobile-hangar-toggle')?.setAttribute('aria-expanded', 'false');
   $('copy-room').classList.remove('hidden');
   joinScreen.classList.remove('hidden');
 });
@@ -711,7 +714,15 @@ window.addEventListener('keyup', (e) => {
   if (action === 'fire') keys.fire = false;
   if (action === 'stop') keys.stop = false;
 });
-window.addEventListener('blur', () => { keys = Object.create(null); mouse.down = false; touchInput.moveX = 0; touchInput.moveY = 0; touchInput.aimActive = false; touchInput.fire = false; touchInput.stop = false; touchStopPointer = null; wDownAt = 0; lastUpInput = false; resetTouchKnob('touch-move-stick'); resetTouchKnob('touch-aim-stick'); });
+function resetAllTouchInputs() {
+  touchMovePointer = null; touchAimPointer = null; touchFirePointer = null; touchStopPointer = null;
+  touchInput.moveX = 0; touchInput.moveY = 0; touchInput.aimActive = false; touchInput.fire = false; touchInput.stop = false;
+  resetTouchKnob('touch-move-stick'); resetTouchKnob('touch-aim-stick');
+  $('touch-fire')?.classList.remove('is-pressed'); $('touch-stop')?.classList.remove('is-pressed');
+}
+window.addEventListener('blur', () => { keys = Object.create(null); mouse.down = false; resetAllTouchInputs(); wDownAt = 0; lastUpInput = false; });
+document.addEventListener('visibilitychange', () => { if (document.hidden) resetAllTouchInputs(); });
+window.addEventListener('pagehide', resetAllTouchInputs);
 canvas.addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
 canvas.addEventListener('mousedown', (e) => { if (e.button === 0) mouse.down = true; });
 window.addEventListener('mouseup', (e) => { if (e.button === 0) mouse.down = false; });
@@ -722,25 +733,27 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 // even when a finger drifts outside its visual pad.
 function updateTouchStick(stick, event, kind) {
   const rect = stick.getBoundingClientRect();
-  const radius = Math.max(24, Math.min(rect.width, rect.height) * 0.38);
+  const knob = stick.querySelector('.touch-stick-knob');
+  const knobRect = knob?.getBoundingClientRect();
+  // Measure the usable travel from the rendered knob, so CSS zoom and phone
+  // presets cannot let the handle escape the visible stick ring.
+  const knobSize = Math.max(knobRect?.width || 0, knobRect?.height || 0);
+  const radius = Math.max(8, Math.min(rect.width, rect.height) / 2 - knobSize / 2 - 3);
+  const cssZoom = Math.max(0.1, Number.parseFloat(getComputedStyle(stick).zoom) || 1);
+  const localRadius = radius / cssZoom;
   const dx = event.clientX - (rect.left + rect.width / 2);
   const dy = event.clientY - (rect.top + rect.height / 2);
-  const length = Math.hypot(dx, dy) || 1;
-  const scale = Math.min(1, radius / length);
-  const nx = (dx * scale) / radius;
-  const ny = (dy * scale) / radius;
-  const knob = stick.querySelector('.touch-stick-knob');
-  if (knob) knob.style.transform = `translate(${nx * radius}px, ${ny * radius}px)`;
+  const vector = window.PREDEL_TOUCH.normalizeTouchVector(dx, dy, radius, kind === 'move' ? 0.18 : 0.14);
+  if (knob) knob.style.transform = `translate(${vector.x * localRadius}px, ${vector.y * localRadius}px)`;
   if (kind === 'move') {
-    touchInput.moveX = Math.abs(nx) < 0.12 ? 0 : nx;
-    touchInput.moveY = Math.abs(ny) < 0.12 ? 0 : ny;
-  } else {
-    if (Math.hypot(nx, ny) > 0.18) {
-      touchInput.aimAngle = Math.atan2(ny, nx);
-      touchInput.aimActive = true;
-    }
+    touchInput.moveX = vector.x;
+    touchInput.moveY = vector.y;
+  } else if (vector.magnitude > 0) {
+    touchInput.aimAngle = Math.atan2(vector.y, vector.x);
+    touchInput.aimActive = true;
   }
 }
+
 function resetTouchKnob(id) {
   const knob = $(`${id}`)?.querySelector('.touch-stick-knob');
   if (knob) knob.style.transform = 'translate(0,0)';
@@ -750,11 +763,12 @@ function bindTouchStick(id, kind) {
   if (!stick) return;
   const pointerKey = kind === 'move' ? 'move' : 'aim';
   stick.addEventListener('pointerdown', (event) => {
-    if (event.pointerType === 'mouse') return;
+    if (event.pointerType === 'mouse' || event.button !== 0) return;
+    if ((pointerKey === 'move' && touchMovePointer !== null) || (pointerKey === 'aim' && touchAimPointer !== null)) return;
     event.preventDefault();
-    try { stick.setPointerCapture(event.pointerId); } catch {}
     if (pointerKey === 'move') touchMovePointer = event.pointerId;
     else touchAimPointer = event.pointerId;
+    try { stick.setPointerCapture(event.pointerId); } catch {}
     updateTouchStick(stick, event, kind);
   });
   stick.addEventListener('pointermove', (event) => {
@@ -778,13 +792,13 @@ bindTouchStick('touch-aim-stick', 'aim');
 const touchFireButton = $('touch-fire');
 if (touchFireButton) {
   touchFireButton.addEventListener('pointerdown', (event) => {
-    if (event.pointerType === 'mouse') return;
-    event.preventDefault(); touchFirePointer = event.pointerId; touchInput.fire = true;
+    if (event.pointerType === 'mouse' || event.button !== 0 || touchFirePointer !== null) return;
+    event.preventDefault(); touchFirePointer = event.pointerId; touchInput.fire = true; touchFireButton.classList.add('is-pressed');
     try { touchFireButton.setPointerCapture(event.pointerId); } catch {}
   });
   const releaseTouchFire = (event) => {
     if (touchFirePointer !== event.pointerId) return;
-    touchFirePointer = null; touchInput.fire = false;
+    touchFirePointer = null; touchInput.fire = false; touchFireButton.classList.remove('is-pressed');
   };
   touchFireButton.addEventListener('pointerup', releaseTouchFire);
   touchFireButton.addEventListener('pointercancel', releaseTouchFire);
@@ -793,13 +807,13 @@ if (touchFireButton) {
 const touchStopButton = $('touch-stop');
 if (touchStopButton) {
   touchStopButton.addEventListener('pointerdown', (event) => {
-    if (event.pointerType === 'mouse') return;
-    event.preventDefault(); touchStopPointer = event.pointerId; touchInput.stop = true;
+    if (event.pointerType === 'mouse' || event.button !== 0 || touchStopPointer !== null) return;
+    event.preventDefault(); touchStopPointer = event.pointerId; touchInput.stop = true; touchStopButton.classList.add('is-pressed');
     try { touchStopButton.setPointerCapture(event.pointerId); } catch {}
   });
   const releaseTouchStop = (event) => {
     if (touchStopPointer !== event.pointerId) return;
-    touchStopPointer = null; touchInput.stop = false;
+    touchStopPointer = null; touchInput.stop = false; touchStopButton.classList.remove('is-pressed');
   };
   touchStopButton.addEventListener('pointerup', releaseTouchStop);
   touchStopButton.addEventListener('pointercancel', releaseTouchStop);
@@ -853,10 +867,11 @@ function syncState(now) {
   if (!session || !state || now - lastInputSentAt < 80) return;
   if (!realtimeSocket || realtimeSocket.readyState !== WebSocket.OPEN) return;
   lastInputSentAt = now;
-  const up = Boolean(keys.w || touchInput.moveY < -0.28);
-  const down = Boolean(keys.s || touchInput.moveY > 0.28);
-  const turnLeft = Boolean(keys.a || touchInput.moveX < -0.28);
-  const turnRight = Boolean(keys.d || touchInput.moveX > 0.28);
+  const touchFlight = window.PREDEL_TOUCH.toFlightInput(touchInput.moveX, touchInput.moveY, 0.12);
+  const up = Boolean(keys.w || touchFlight.up);
+  const down = Boolean(keys.s || touchFlight.down);
+  const turnLeft = Boolean(keys.a || touchFlight.turnLeft);
+  const turnRight = Boolean(keys.d || touchFlight.turnRight);
   if (up && !lastUpInput) wDownAt = now;
   if (!up) wDownAt = 0;
   lastUpInput = up;
@@ -1806,8 +1821,8 @@ const UI_EDITOR_ITEMS = [
   ['station', 'Покупка улучшений', 'hud', 'Окно станции с покупкой улучшений корабля.'],
   ['siege', 'Статус осады', 'hud', 'Текущая волна, состояние базы и прогресс обороны Гелиоса.'],
   ['controls-hint', 'Подсказка управления', 'controls', 'Краткая шпаргалка по клавишам и действиям на текущем устройстве.'],
-  ['touch-move', 'Стик движения', 'controls', 'Сенсорный виртуальный стик для перемещения корабля.'],
-  ['touch-aim', 'Стик прицела', 'controls', 'Сенсорный стик для поворота и наведения орудий.'],
+  ['touch-move', 'Стик полёта', 'controls', 'Вверх — ускорение, влево и вправо — поворот носа корабля, вниз — разворот на 180 градусов с сохранением скорости.'],
+  ['touch-aim', 'Стик прицела', 'controls', 'Направляет орудия в выбранную сторону; направление сохраняется после отпускания стика.'],
   ['touch-fire', 'Кнопка огня', 'controls', 'Сенсорная кнопка стрельбы.'],
   ['touch-stop', 'Кнопка остановки', 'controls', 'Сенсорная кнопка экстренного торможения.'],
   ['chat', 'Чат экипажа', 'chat', 'Лента сообщений и поле отправки сообщения другим пилотам.'],
@@ -1836,7 +1851,11 @@ function readUiLayoutStore() {
   } catch { uiLayoutStore = { version: 1, profiles: {} }; }
 }
 function uiProfileConfig(profile = activeUiProfile || getUiProfile()) {
-  if (!uiLayoutStore.profiles[profile]) uiLayoutStore.profiles[profile] = { elements: {}, grid: true, snap: true, gridSize: 24 };
+  if (!uiLayoutStore.profiles[profile]) {
+    uiLayoutStore.profiles[profile] = profile === 'mobile'
+      ? { elements: {}, grid: true, snap: false, gridSize: 16, preset: 'phone' }
+      : { elements: {}, grid: true, snap: true, gridSize: 24 };
+  }
   const config = uiLayoutStore.profiles[profile];
   if (!config.elements) config.elements = {};
   if (typeof config.grid !== 'boolean') config.grid = true;
@@ -2112,7 +2131,9 @@ function openInterfaceEditor() {
   renderUiEditorElements();
   applyAllUiLayout();
   applyUiEditorPanelPosition();
-  $('ui-editor-status').textContent = `Профиль: ${activeUiProfile === 'mobile' ? 'телефон' : activeUiProfile === 'tablet' ? 'планшет' : 'ПК'}. Нажми на пример уведомления прямо на HUD, чтобы выбрать его.`;
+  $('ui-editor-status').textContent = activeUiProfile === 'mobile'
+    ? 'Активен телефонный профиль: крупные сенсорные зоны, компактные панели и без прокрутки игрового экрана.'
+    : `Профиль: ${activeUiProfile === 'tablet' ? 'планшет' : 'ПК'}. Телефонный пресет можно применить отдельно.`;
 }
 function closeInterfaceEditor() {
   uiEditMode = false;
@@ -2136,6 +2157,26 @@ function closeInterfaceEditor() {
     joinScreen.classList.remove('hidden');
   }
 }
+function applyPhoneUiPreset() {
+  uiLayoutStore.profiles.mobile = { version: 1, elements: {}, grid: true, snap: false, gridSize: 16, preset: 'phone' };
+  if (activeUiProfile === 'mobile') {
+    if (selectedUiFrameId) uiElement(selectedUiFrameId)?.classList.remove('ui-edit-selected');
+    selectedUiFrameId = null;
+    $('ui-editor-selected-name').textContent = 'Пресет «Для телефона» применён';
+    $('ui-editor-scale').disabled = true; $('ui-editor-font').disabled = true;
+    $('ui-editor-x').disabled = true; $('ui-editor-y').disabled = true;
+    $('ui-editor-scale').value = '100'; $('ui-editor-font').value = '100';
+    $('ui-editor-x').value = '0'; $('ui-editor-y').value = '0';
+    $('ui-editor-scale-value').textContent = '100%'; $('ui-editor-font-value').textContent = '100%';
+    $('ui-editor-grid').checked = true; $('ui-editor-snap').checked = false;
+    applyAllUiLayout(); applyUiEditorPanelPosition(); renderUiEditorElements();
+    $('ui-editor-status').textContent = 'Телефонный пресет применён. Положение и размеры оптимизированы для сенсорного экрана.';
+  } else {
+    $('ui-editor-status').textContent = 'Пресет телефона сохранён. Открой редактор на телефоне, чтобы применить и проверить его.';
+  }
+  saveUiLayout();
+}
+
 function resetUiLayout() {
   uiLayoutStore = { version: 1, profiles: {} };
   activeUiProfile = getUiProfile();
@@ -2268,6 +2309,17 @@ function finishUiEditorDrag(event) {
   saveUiLayout();
 }
 
+function setMobileHudPanel(panel) {
+  const chatOpen = panel === 'chat' && !gameScreen.classList.contains('mobile-chat-open');
+  const hangarOpen = panel === 'hangar' && !gameScreen.classList.contains('mobile-hangar-open');
+  gameScreen.classList.toggle('mobile-chat-open', chatOpen);
+  gameScreen.classList.toggle('mobile-hangar-open', hangarOpen);
+  $('mobile-chat-toggle')?.setAttribute('aria-expanded', String(chatOpen));
+  $('mobile-hangar-toggle')?.setAttribute('aria-expanded', String(hangarOpen));
+}
+$('mobile-chat-toggle')?.addEventListener('click', () => setMobileHudPanel('chat'));
+$('mobile-hangar-toggle')?.addEventListener('click', () => setMobileHudPanel('hangar'));
+
 readUiLayoutStore();
 activeUiProfile = getUiProfile();
 applyAllUiLayout();
@@ -2275,6 +2327,7 @@ $('open-ui-editor').addEventListener('click', openInterfaceEditor);
 $('ui-editor-close').addEventListener('click', closeInterfaceEditor);
 $('ui-editor-done').addEventListener('click', closeInterfaceEditor);
 $('ui-editor-reset').addEventListener('click', resetUiLayout);
+$('ui-editor-phone-preset')?.addEventListener('click', applyPhoneUiPreset);
 $('ui-editor-panel').addEventListener('pointerdown', handleUiEditorPanelPointerDown);
 $('ui-editor-grid').addEventListener('change', () => {
   uiProfileConfig().grid = $('ui-editor-grid').checked;
