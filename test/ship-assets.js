@@ -22,5 +22,6 @@ for (const name of assets) {
   console.log(`PASS: ${name} (${Math.round(data.length / 1024)} KiB)`);
 }
 if (!html.includes('ship-fast-058.webp')) throw new Error('Main menu still references an old ship asset');
-if (game.includes('maxSide = 512')) throw new Error('Gameplay still downsamples HD ship assets');
-console.log('PASS: HD ships are referenced and are not downscaled for gameplay');
+if (!game.includes('const MAX_GAMEPLAY_SHIP_TEXTURE_SIDE = 256')) throw new Error('Gameplay ship textures must be cached at a 256px maximum side');
+if (!game.includes('buildShipGameplayTexture(hullId, image)')) throw new Error('Gameplay texture cache builder is missing');
+console.log('PASS: original ship assets remain available for the hangar; compact 256px copies are used in live gameplay');

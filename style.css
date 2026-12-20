@@ -1698,3 +1698,24 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
   .game-screen:has(.station-panel:not(.hidden)) .touch-fire-button { bottom: calc(min(29svh,220px) + 20px + var(--safe-bottom)); }
   .game-screen:has(.station-panel:not(.hidden)) .touch-stop-button { bottom: calc(min(29svh,220px) + 86px + var(--safe-bottom)); }
 }
+
+
+/* 0.5.27 — phone-only ship scale, HUD anchor and compact ordinary toast. */
+@media (max-width: 650px), (pointer: coarse) and (max-height: 600px) {
+  .game-screen #toast {
+    transform: scale(.5) translateY(6px);
+    transform-origin: bottom right;
+  }
+  .game-screen #toast.show { transform: scale(.5) translateY(0); }
+}
+
+/* Landscape phone: place the ship status card in the actual top-left corner.
+   Narrow the centred top strip just enough to keep it clear of the card. */
+@media (pointer: coarse) and (max-width: 900px) and (max-height: 520px),
+       (hover: none) and (max-width: 900px) and (max-height: 520px) {
+  .game-screen .hud-left {
+    top: calc(5px + var(--safe-top));
+    left: calc(6px + var(--safe-left));
+  }
+  .game-screen .top-bar { width: min(56vw,620px); }
+}

@@ -40,11 +40,12 @@ let selectedHull = 'fast';
 let pendingShipHullId = null;
 let canvasW = innerWidth, canvasH = innerHeight;
 let deviceScale = 1;
-// Keep the initial canvas backing scale at 1x for predictable frame time.
-// Stable machines may recover up to 1.25x; slow machines step down to 0.65x.
-// The HD ship source images themselves remain full resolution.
+let gameplayShipScale = 1;
+// Keep desktop canvas backing at no more than 1x. The previous 1.25x recovery
+// path multiplied the full-screen drawing buffer by 56% without improving the
+// gameplay model sizes; slow machines can still step down to 0.65x.
 let qualityScale = Math.min(window.devicePixelRatio || 1, 1.0);
-const MAX_QUALITY_SCALE = 1.25;
+const MAX_QUALITY_SCALE = 1.0;
 const MIN_QUALITY_SCALE = 0.65;
 let lastFrameAt = 0;
 let frameMsAverage = 16.7;
@@ -71,7 +72,7 @@ const asteroidSpriteCache = new Map();
 const asteroidTexture = new Image();
 asteroidTexture.decoding = 'async';
 asteroidTexture.src = 'asteroid-lava.png';
-asteroidTexture.onload = () => asteroidSpriteCache.clear();
+asteroidTexture.onload = () => disposeAsteroidSpriteCache();
 const shipImageCache = Object.create(null);
 const SHIP_ASSETS = { fast: 'ship-fast-058.webp', aegis: 'ship-aegis-058.webp', repair: 'ship-repair-058.webp', myoplasma: 'ship-combat-058.webp', pigamar: 'ship-pigamar-058.webp' };
 for (const [hullId, src] of Object.entries(SHIP_ASSETS)) {
@@ -92,12 +93,25 @@ const spaceBackground = new Image();
 spaceBackground.decoding = 'async';
 spaceBackground.src = 'space-nebula.jpg';
 
+const MAX_GAMEPLAY_SHIP_TEXTURE_SIDE = 256;
 function buildShipGameplayTexture(hullId, image) {
   if (!image || !image.naturalWidth || !image.naturalHeight) return;
-  // Keep the full-resolution original for both hangar and in-game drawing.
-  // drawImage scales it at display time; no destructive 512px downsampling.
-  // Decoding happens once when the Image finishes loading.
-  shipGameplayCache.set(hullId, image);
+  // In-flight ships are drawn at <=150 CSS px on desktop. A 256px cached
+  // gameplay bitmap keeps more than enough sampling detail while avoiding
+  // uploading five ~1K source images into the live frame renderer. The full
+  // originals remain untouched for the hangar/menu preview.
+  const sourceMax = Math.max(image.naturalWidth, image.naturalHeight);
+  const scale = Math.min(1, MAX_GAMEPLAY_SHIP_TEXTURE_SIDE / sourceMax);
+  const texture = document.createElement('canvas');
+  texture.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  texture.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const textureCtx = texture.getContext('2d');
+  textureCtx.imageSmoothingEnabled = true;
+  textureCtx.imageSmoothingQuality = 'high';
+  textureCtx.drawImage(image, 0, 0, texture.width, texture.height);
+  const previous = shipGameplayCache.get(hullId);
+  if (previous && previous instanceof HTMLCanvasElement) { previous.width = 1; previous.height = 1; }
+  shipGameplayCache.set(hullId, texture);
 }
 
 const stationNames = { helios: 'ГЕЛИОС', nadir: 'НАДИР', vesta: 'ВЕСТА' };
@@ -132,9 +146,15 @@ function readSettingsControls() {
   };
 }
 
+function isMobileUiProfile() {
+  const coarse = window.matchMedia('(pointer:coarse)').matches;
+  const shortSide = Math.min(window.innerWidth, window.innerHeight);
+  return window.innerWidth <= 650 || (coarse && shortSide <= 600);
+}
 function resize() {
   canvasW = window.innerWidth;
   canvasH = window.innerHeight;
+  gameplayShipScale = isMobileUiProfile() ? 0.5 : 1;
   deviceScale = Math.min(window.devicePixelRatio || 1, qualityScale, MAX_QUALITY_SCALE);
   canvas.width = Math.max(1, Math.floor(canvasW * deviceScale));
   canvas.height = Math.max(1, Math.floor(canvasH * deviceScale));
@@ -147,15 +167,21 @@ function resize() {
 }
 
 function rebuildVignette() {
+  // Release the previous backing store on resize, and cap this subtle overlay
+  // to 1024px on its longest side instead of allocating a full 4K canvas.
+  if (vignetteLayer) { vignetteLayer.width = 1; vignetteLayer.height = 1; }
+  const overlayScale = Math.min(1, 1024 / Math.max(canvasW, canvasH));
+  const overlayW = Math.max(1, Math.ceil(canvasW * overlayScale));
+  const overlayH = Math.max(1, Math.ceil(canvasH * overlayScale));
   vignetteLayer = document.createElement('canvas');
-  vignetteLayer.width = Math.max(1, Math.floor(canvasW));
-  vignetteLayer.height = Math.max(1, Math.floor(canvasH));
+  vignetteLayer.width = overlayW;
+  vignetteLayer.height = overlayH;
   const g = vignetteLayer.getContext('2d');
-  const vignette = g.createRadialGradient(canvasW / 2, canvasH / 2, Math.min(canvasW, canvasH) * .18, canvasW / 2, canvasH / 2, Math.max(canvasW, canvasH) * .76);
+  const vignette = g.createRadialGradient(overlayW / 2, overlayH / 2, Math.min(overlayW, overlayH) * .18, overlayW / 2, overlayH / 2, Math.max(overlayW, overlayH) * .76);
   vignette.addColorStop(0, 'rgba(0,0,0,0)');
   vignette.addColorStop(1, 'rgba(0,3,10,.4)');
   g.fillStyle = vignette;
-  g.fillRect(0, 0, canvasW, canvasH);
+  g.fillRect(0, 0, overlayW, overlayH);
 }
 window.addEventListener('resize', resize);
 resize();
@@ -224,6 +250,7 @@ function applyRealtimeState(fresh) {
     }
   }
   state = { ...fresh, asteroids: Array.isArray(fresh.asteroids) ? fresh.asteroids : (previous?.asteroids || []) };
+  if (Array.isArray(fresh.asteroids)) pruneAsteroidSpriteCache(fresh.asteroids);
   stateReceivedAt = performance.now();
   if (state.me?.notice) {
     const incomingNoticeSeq = Number(state.me.noticeSeq) || 0;
@@ -1188,9 +1215,31 @@ function drawSafeZone(camera) {
 }
 
 const heliosBaseImage = new Image();
+heliosBaseImage.decoding = 'async';
+let heliosBaseGameplayTexture = null;
+function buildHeliosBaseTexture() {
+  if (!heliosBaseImage.naturalWidth || !heliosBaseImage.naturalHeight) return;
+  // The station is drawn at 760 CSS px. Keep a 1024px maximum texture instead
+  // of repeatedly sampling the original 1536px source on every frame.
+  const scale = Math.min(1, 1024 / Math.max(heliosBaseImage.naturalWidth, heliosBaseImage.naturalHeight));
+  const texture = document.createElement('canvas');
+  texture.width = Math.max(1, Math.round(heliosBaseImage.naturalWidth * scale));
+  texture.height = Math.max(1, Math.round(heliosBaseImage.naturalHeight * scale));
+  const textureCtx = texture.getContext('2d');
+  textureCtx.imageSmoothingEnabled = true;
+  textureCtx.imageSmoothingQuality = 'high';
+  textureCtx.drawImage(heliosBaseImage, 0, 0, texture.width, texture.height);
+  heliosBaseGameplayTexture = texture;
+  if (baseSpriteCache) { baseSpriteCache.width = 1; baseSpriteCache.height = 1; baseSpriteCache = null; }
+}
+heliosBaseImage.onload = buildHeliosBaseTexture;
 heliosBaseImage.src = 'base-helios-059.webp';
 function getBaseSprite() {
-  if (heliosBaseImage.complete && heliosBaseImage.naturalWidth > 0) return heliosBaseImage;
+  if (heliosBaseGameplayTexture) return heliosBaseGameplayTexture;
+  if (heliosBaseImage.complete && heliosBaseImage.naturalWidth > 0) {
+    buildHeliosBaseTexture();
+    if (heliosBaseGameplayTexture) return heliosBaseGameplayTexture;
+  }
   return getFallbackBaseSprite();
 }
 
@@ -1237,6 +1286,18 @@ function seededRandom(seed) {
   return () => { value = (value * 1664525 + 1013904223) >>> 0; return value / 4294967296; };
 }
 
+function disposeAsteroidSpriteCache() {
+  for (const sprite of asteroidSpriteCache.values()) { sprite.width = 1; sprite.height = 1; }
+  asteroidSpriteCache.clear();
+}
+function pruneAsteroidSpriteCache(asteroids) {
+  const activeIds = new Set((asteroids || []).map(asteroid => asteroid.id));
+  for (const [id, sprite] of asteroidSpriteCache) {
+    if (activeIds.has(id)) continue;
+    sprite.width = 1; sprite.height = 1;
+    asteroidSpriteCache.delete(id);
+  }
+}
 function getAsteroidSprite(a) {
   if (asteroidSpriteCache.has(a.id)) return asteroidSpriteCache.get(a.id);
   const r = a.r;
@@ -1272,7 +1333,6 @@ function getAsteroidSprite(a) {
     rock.addColorStop(0,'#9aabb1'); rock.addColorStop(.3,'#596c78'); rock.addColorStop(.75,'#2b3945'); rock.addColorStop(1,'#10151b');
     g.fillStyle = rock; g.fill(); g.strokeStyle = 'rgba(173,197,208,.42)'; g.lineWidth = 1.4; g.stroke();
   }
-  if (asteroidSpriteCache.size > 100) asteroidSpriteCache.clear();
   asteroidSpriteCache.set(a.id, sprite);
   return sprite;
 }
@@ -1505,7 +1565,7 @@ function drawShip(entity, camera, enemy = false) {
   const speed = Math.hypot(entity.vx || 0, entity.vy || 0);
   const sw = sprite.width || sprite.naturalWidth || 128;
   const sh = sprite.height || sprite.naturalHeight || 128;
-  const scale = realAsset ? Math.min(150 / sw, 150 / sh) : 94 / Math.max(sw, sh);
+  const scale = (realAsset ? Math.min(150 / sw, 150 / sh) : 94 / Math.max(sw, sh)) * gameplayShipScale;
   const dw = sw * scale, dh = sh * scale;
   const engineLevel = enemy ? 1 : Math.max(1, Math.min(5, Number(entity.engineLevel) || 1));
   const flameColor = enemy ? '#ff7581' : ENGINE_TIER_COLORS[engineLevel];
@@ -1513,8 +1573,8 @@ function drawShip(entity, camera, enemy = false) {
   const layout = enemy ? [[-.28,-.08],[-.28,.08]] : (engineNozzleLayout[hullId] || engineNozzleLayout.fast);
   const normalizedSpeed = Math.min(1, speed / 420);
   const boostFactor = entity.boosting ? 1.65 : 1;
-  const flameLength = (18 + normalizedSpeed * 34 + engineLevel * 2.8) * boostFactor;
-  const flameWidth = (10 + engineLevel * 1.1 + normalizedSpeed * 5.2) * boostFactor;
+  const flameLength = (18 + normalizedSpeed * 34 + engineLevel * 2.8) * boostFactor * gameplayShipScale;
+  const flameWidth = (10 + engineLevel * 1.1 + normalizedSpeed * 5.2) * boostFactor * gameplayShipScale;
   const time = nowMs();
 
   ctx.save();
@@ -1546,7 +1606,7 @@ function drawShip(entity, camera, enemy = false) {
     ctx.textAlign = 'center';
     ctx.font = '10px Manrope, sans-serif';
     ctx.fillStyle = enemy ? '#ff9eaa' : (spec?.color || entity.color || '#9feaff');
-    ctx.fillText(entity.name, p.x, p.y - (enemy ? 36 : 78));
+    ctx.fillText(entity.name, p.x, p.y - (enemy ? 36 : 78) * gameplayShipScale);
   }
   if (enemy) {
     ctx.fillStyle = 'rgba(0,0,0,.58)'; ctx.fillRect(p.x - 18, p.y - 28, 36, 3);
@@ -1822,6 +1882,11 @@ function updatePerformance(now) {
     } else if (frameMsAverage > 38 && qualityScale > MIN_QUALITY_SCALE) {
       qualityScale = Math.max(MIN_QUALITY_SCALE, qualityScale - .08);
       slowWindowFrames = 0; goodWindowFrames = 0; resize();
+    } else if (frameMsAverage > 18.8 && qualityScale > MIN_QUALITY_SCALE) {
+      // A sustained ~52-53 FPS GPU-bound frame time is enough to lower the
+      // drawing resolution slightly, rather than waiting until <26 FPS.
+      qualityScale = Math.max(MIN_QUALITY_SCALE, qualityScale - .04);
+      slowWindowFrames = 0; goodWindowFrames = 0; resize();
     } else if (goodWindowFrames > 240 && frameMsAverage < 20 && qualityScale < maxScale) {
       qualityScale = Math.min(maxScale, qualityScale + .025);
       goodWindowFrames = 0; resize();
@@ -1863,6 +1928,7 @@ const UI_EDITOR_ITEMS = [
   ['action-notice', 'Системное уведомление', 'notifications', 'Крупное центральное оповещение о системном событии или результате операции.']
 ];
 const UI_LAYOUT_KEY = 'predel-ui-layout-v1';
+const UI_MOBILE_PLAYER_ANCHOR_MIGRATION_KEY = 'predel-mobile-player-anchor-0.5.27';
 const uiBaseFontSizes = new WeakMap();
 let uiLayoutStore = { version: 1, profiles: {} };
 let activeUiProfile = '';
@@ -1872,8 +1938,7 @@ let uiPanelDragState = null;
 
 function getUiProfile() {
   const coarse = window.matchMedia('(pointer:coarse)').matches;
-  const shortSide = Math.min(window.innerWidth, window.innerHeight);
-  if (window.innerWidth <= 650 || (coarse && shortSide <= 600)) return 'mobile';
+  if (isMobileUiProfile()) return 'mobile';
   if (window.innerWidth <= 1100 || coarse) return 'tablet';
   return 'desktop';
 }
@@ -1882,6 +1947,21 @@ function readUiLayoutStore() {
     const stored = JSON.parse(localStorage.getItem(UI_LAYOUT_KEY) || 'null');
     if (stored && stored.version === 1 && stored.profiles && typeof stored.profiles === 'object') uiLayoutStore = stored;
   } catch { uiLayoutStore = { version: 1, profiles: {} }; }
+
+  // One-time mobile-only migration: restore the default top-left anchor for
+  // the ship status card without touching any desktop profile or other HUD
+  // customizations (scale, font size, visibility, and other element positions).
+  try {
+    if (localStorage.getItem(UI_MOBILE_PLAYER_ANCHOR_MIGRATION_KEY) !== '1') {
+      const mobilePlayer = uiLayoutStore.profiles?.mobile?.elements?.player;
+      if (mobilePlayer) {
+        delete mobilePlayer.x;
+        delete mobilePlayer.y;
+        saveUiLayout();
+      }
+      localStorage.setItem(UI_MOBILE_PLAYER_ANCHOR_MIGRATION_KEY, '1');
+    }
+  } catch {}
 }
 function uiProfileConfig(profile = activeUiProfile || getUiProfile()) {
   if (!uiLayoutStore.profiles[profile]) uiLayoutStore.profiles[profile] = { elements: {}, grid: true, snap: true, gridSize: 24 };

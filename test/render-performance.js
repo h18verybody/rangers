@@ -20,7 +20,12 @@ const bullets = stripComments(body('drawBullet', 'drawRadar'));
 if (bullets.includes('createRadialGradient') || bullets.includes('createLinearGradient')) {
   throw new Error('Bullet renderer still creates gradients per bullet per frame');
 }
-if (!game.includes('ship-fast-058.webp') || game.includes('maxSide = 512')) {
-  throw new Error('Full-resolution 0.5.8 ship art is not enabled');
+if (!game.includes('ship-fast-058.webp') || !game.includes('const MAX_GAMEPLAY_SHIP_TEXTURE_SIDE = 256')) {
+  throw new Error('Compact gameplay ship texture cache is not enabled');
 }
-console.log('PASS: cached world boundary, lightweight safe zone, cached bullet sprites and full-HD ship sources');
+if (!game.includes('const MAX_QUALITY_SCALE = 1.0')) throw new Error('Canvas backing scale must stay capped at 1x');
+if (!game.includes('frameMsAverage > 18.8')) throw new Error('Adaptive canvas quality should react to sustained GPU-bound frames near 52 FPS');
+if (!game.includes('qualityScale - .04')) throw new Error('Adaptive canvas quality should make a controlled small downscale step');
+if (!game.includes('1024 / Math.max(canvasW, canvasH)')) throw new Error('Vignette backing store must be capped at 1024px');
+if (!game.includes('pruneAsteroidSpriteCache(fresh.asteroids)')) throw new Error('Asteroid sprite cache must prune removed entities');
+console.log('PASS: cached world boundary, lightweight safe zone, compact ship/base textures, 1x canvas cap and bounded asteroid cache');
