@@ -1710,19 +1710,26 @@ function frame(now) {
 
 // WoW-style Edit Mode for the game HUD. Layouts are local and separated by
 // desktop/tablet/mobile profile; no gameplay or server state is changed.
+const UI_EDITOR_CATEGORIES = [
+  ['hud', 'ОСНОВНОЙ HUD', 'Постоянные панели состояния, карты и станции.'],
+  ['controls', 'УПРАВЛЕНИЕ', 'Подсказки клавиш и сенсорные элементы управления.'],
+  ['chat', 'ЧАТ', 'Сообщения пилотов и поле отправки сообщений.'],
+  ['notifications', 'УВЕДОМЛЕНИЯ', 'Краткие всплывающие сообщения и системные оповещения.']
+];
 const UI_EDITOR_ITEMS = [
-  ['topbar', 'Верхняя панель'],
-  ['player', 'Состояние корабля'],
-  ['radar', 'Радар и экипаж'],
-  ['station', 'Покупка улучшений'],
-  ['chat', 'Чат и уведомления'],
-  ['controls-hint', 'Подсказка управления'],
-  ['siege', 'Статус осады'],
-  ['action-notice', 'Системные уведомления'],
-  ['touch-move', 'Стик движения'],
-  ['touch-aim', 'Стик прицела'],
-  ['touch-fire', 'Кнопка огня'],
-  ['touch-stop', 'Кнопка остановки']
+  ['topbar', 'Верхняя панель', 'hud', 'Сектор, режим игры, число пилотов и быстрые действия.'],
+  ['player', 'Состояние корабля', 'hud', 'Позывной, корпус, щиты, прочность, энергия и ресурсы.'],
+  ['radar', 'Радар и экипаж', 'hud', 'Карта ближайших объектов и список пилотов команды.'],
+  ['station', 'Покупка улучшений', 'hud', 'Окно станции с покупкой улучшений корабля.'],
+  ['siege', 'Статус осады', 'hud', 'Текущая волна, состояние базы и прогресс обороны Гелиоса.'],
+  ['controls-hint', 'Подсказка управления', 'controls', 'Краткая шпаргалка по клавишам и действиям на текущем устройстве.'],
+  ['touch-move', 'Стик движения', 'controls', 'Сенсорный виртуальный стик для перемещения корабля.'],
+  ['touch-aim', 'Стик прицела', 'controls', 'Сенсорный стик для поворота и наведения орудий.'],
+  ['touch-fire', 'Кнопка огня', 'controls', 'Сенсорная кнопка стрельбы.'],
+  ['touch-stop', 'Кнопка остановки', 'controls', 'Сенсорная кнопка экстренного торможения.'],
+  ['chat', 'Чат экипажа', 'chat', 'Лента сообщений и поле отправки сообщения другим пилотам.'],
+  ['toast', 'Всплывающие уведомления', 'notifications', 'Короткие сообщения об игровых событиях и результатах действий.'],
+  ['action-notice', 'Системное уведомление', 'notifications', 'Крупное центральное оповещение о системном событии или результате операции.']
 ];
 const UI_LAYOUT_KEY = 'predel-ui-layout-v1';
 const uiBaseFontSizes = new WeakMap();
@@ -1730,6 +1737,7 @@ let uiLayoutStore = { version: 1, profiles: {} };
 let activeUiProfile = '';
 let selectedUiFrameId = null;
 let uiDragState = null;
+let uiPanelDragState = null;
 
 function getUiProfile() {
   const coarse = window.matchMedia('(pointer:coarse)').matches;
@@ -1806,6 +1814,25 @@ function applyAllUiLayout() {
   gameScreen.style.setProperty('--ui-grid-size', `${Math.max(12, Math.min(64, config.gridSize || 24))}px`);
   gameScreen.classList.toggle('ui-grid-visible', uiEditMode && config.grid);
 }
+function applyUiEditorPanelPosition() {
+  const panel = $('ui-editor-panel');
+  const position = uiProfileConfig().editorPosition;
+  if (!Number.isFinite(position?.x) || !Number.isFinite(position?.y)) {
+    panel.style.removeProperty('left');
+    panel.style.removeProperty('top');
+    panel.style.removeProperty('right');
+    panel.style.removeProperty('bottom');
+    return;
+  }
+  const bounds = gameScreen.getBoundingClientRect();
+  const panelRect = panel.getBoundingClientRect();
+  const maxX = Math.max(0, bounds.width - panelRect.width);
+  const maxY = Math.max(0, bounds.height - panelRect.height);
+  panel.style.left = `${Math.max(0, Math.min(1, position.x)) * maxX}px`;
+  panel.style.top = `${Math.max(0, Math.min(1, position.y)) * maxY}px`;
+  panel.style.right = 'auto';
+  panel.style.bottom = 'auto';
+}
 function uiFrameRect(element) {
   const container = frameContainer(element).getBoundingClientRect();
   const rect = element.getBoundingClientRect();
@@ -1838,6 +1865,11 @@ function selectUiFrame(id) {
   element.classList.add('ui-edit-selected');
   const config = uiProfileConfig().elements[id] || {};
   $('ui-editor-selected-name').textContent = element.dataset.uiLabel || id;
+  const item = UI_EDITOR_ITEMS.find(([itemId]) => itemId === id);
+  if (item) {
+    const category = $('ui-editor-elements').querySelector(`[data-ui-category="${item[2]}"]`);
+    if (category) category.open = true;
+  }
   $('ui-editor-scale').disabled = false;
   $('ui-editor-font').disabled = false;
   $('ui-editor-scale').value = String(Math.round((config.scale || 1) * 100));
@@ -1849,11 +1881,21 @@ function selectUiFrame(id) {
 function renderUiEditorElements() {
   const container = $('ui-editor-elements');
   const config = uiProfileConfig();
-  container.innerHTML = UI_EDITOR_ITEMS.map(([id, label]) => {
-    const element = uiElement(id);
-    if (!element) return '';
-    const visible = config.elements[id]?.visible !== false;
-    return `<div class="ui-editor-row" data-ui-row="${id}"><label><input type="checkbox" data-ui-visible="${id}" ${visible ? 'checked' : ''}><span>${label}</span></label><button type="button" data-ui-select="${id}">ИЗМЕНИТЬ</button></div>`;
+  container.innerHTML = UI_EDITOR_CATEGORIES.map(([categoryId, title, description]) => {
+    const rows = UI_EDITOR_ITEMS.filter(([, , category]) => category === categoryId).map(([id, label, , itemDescription]) => {
+      const element = uiElement(id);
+      if (!element) return '';
+      const visible = config.elements[id]?.visible !== false;
+      return `<div class="ui-editor-row" data-ui-row="${id}">
+        <label class="ui-editor-row-toggle"><input type="checkbox" data-ui-visible="${id}" ${visible ? 'checked' : ''}><span><b>${label}</b><small>${itemDescription}</small></span></label>
+        <button type="button" data-ui-select="${id}" aria-label="Настроить: ${label}">ИЗМЕНИТЬ</button>
+      </div>`;
+    }).join('');
+    if (!rows) return '';
+    return `<details class="ui-editor-category" data-ui-category="${categoryId}" open>
+      <summary><span>${title}</span><small>${description}</small></summary>
+      <div class="ui-editor-category-items">${rows}</div>
+    </details>`;
   }).join('');
   container.querySelectorAll('[data-ui-visible]').forEach(input => input.addEventListener('change', () => {
     const id = input.dataset.uiVisible;
@@ -1903,8 +1945,16 @@ function beginUiEditorPreview() {
     gameScreen.classList.remove('hidden');
     gameScreen.classList.add('ui-editor-preview');
     renderHud();
-    $('action-notice').textContent = 'Пример системного уведомления — панель можно переместить и изменить её размер.';
-    $('action-notice').classList.add('show');
+    // Both notification types are rendered as ordinary in-game examples so
+    // they can be selected directly on the HUD without using the category list.
+    const toast = $('toast');
+    toast.textContent = 'Получено 25 кредитов.';
+    toast.classList.add('show', 'ui-editor-sample');
+    toast.setAttribute('aria-label', 'Пример всплывающего уведомления. Нажмите, чтобы настроить.');
+    const actionNotice = $('action-notice');
+    actionNotice.textContent = 'Недостаточно кредитов для покупки.';
+    actionNotice.classList.add('show', 'ui-editor-sample');
+    actionNotice.setAttribute('aria-label', 'Пример системного уведомления. Нажмите, чтобы настроить.');
     renderChat([
       { id: 'preview-chat-1', name: 'СИСТЕМА', text: 'Осада Гелиоса: волна 7/15. Враги приближаются!', ts: Date.now(), system: true },
       { id: 'preview-chat-2', name: 'Пилот', text: 'Проверка интерфейса — всё готово к вылету.', ts: Date.now(), color: '#80ddff' }
@@ -1922,16 +1972,23 @@ function openInterfaceEditor() {
   $('ui-editor-snap').checked = config.snap;
   renderUiEditorElements();
   applyAllUiLayout();
-  $('ui-editor-status').textContent = `Профиль: ${activeUiProfile === 'mobile' ? 'телефон' : activeUiProfile === 'tablet' ? 'планшет' : 'ПК'}. Изменения сохраняются автоматически.`;
+  applyUiEditorPanelPosition();
+  $('ui-editor-status').textContent = `Профиль: ${activeUiProfile === 'mobile' ? 'телефон' : activeUiProfile === 'tablet' ? 'планшет' : 'ПК'}. Нажми на пример уведомления прямо на HUD, чтобы выбрать его.`;
 }
 function closeInterfaceEditor() {
   uiEditMode = false;
   gameScreen.classList.remove('ui-edit-mode', 'ui-grid-visible');
   $('ui-editor-panel').classList.add('hidden');
-  $('action-notice').classList.remove('show');
+  $('action-notice').classList.remove('show', 'ui-editor-sample');
+  $('action-notice').removeAttribute('aria-label');
+  $('toast').classList.remove('show', 'ui-editor-sample');
+  $('toast').removeAttribute('aria-label');
+  clearTimeout(toastTimer);
   if (selectedUiFrameId) uiElement(selectedUiFrameId)?.classList.remove('ui-edit-selected');
   selectedUiFrameId = null;
   uiDragState = null;
+  uiPanelDragState = null;
+  $('ui-editor-panel').classList.remove('ui-editor-panel-dragging');
   if (uiEditorPreview) {
     uiEditorPreview = false;
     session = null; state = null; lastState = null;
@@ -1953,6 +2010,8 @@ function resetUiLayout() {
     for (const node of [element, ...element.querySelectorAll('*')]) if (node instanceof HTMLElement) node.style.removeProperty('font-size');
   }
   selectedUiFrameId = null;
+  $('ui-editor-panel').style.removeProperty('left'); $('ui-editor-panel').style.removeProperty('top');
+  $('ui-editor-panel').style.removeProperty('right'); $('ui-editor-panel').style.removeProperty('bottom');
   $('ui-editor-grid').checked = true; $('ui-editor-snap').checked = true;
   $('ui-editor-selected-name').textContent = 'Выбери панель на экране';
   $('ui-editor-scale').disabled = true; $('ui-editor-font').disabled = true;
@@ -1988,6 +2047,52 @@ function clampUiPosition(element, config, xPx, yPx, containerRect) {
   config.x = xPx / Math.max(1, containerRect.width);
   config.y = yPx / Math.max(1, containerRect.height);
 }
+function handleUiEditorPanelPointerDown(event) {
+  if (!uiEditMode || event.button !== 0 || event.target.closest('button, input, select, textarea, a')) return;
+  const header = event.target.closest('.ui-editor-header');
+  if (!header) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const panel = $('ui-editor-panel');
+  const panelRect = panel.getBoundingClientRect();
+  const containerRect = gameScreen.getBoundingClientRect();
+  uiPanelDragState = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    left: panelRect.left - containerRect.left,
+    top: panelRect.top - containerRect.top
+  };
+  panel.classList.add('ui-editor-panel-dragging');
+  try { header.setPointerCapture(event.pointerId); } catch {}
+}
+function moveUiEditorPanel(event) {
+  const drag = uiPanelDragState;
+  if (!drag || event.pointerId !== drag.pointerId) return false;
+  event.preventDefault();
+  const panel = $('ui-editor-panel');
+  const bounds = gameScreen.getBoundingClientRect();
+  const panelRect = panel.getBoundingClientRect();
+  const maxX = Math.max(0, bounds.width - panelRect.width);
+  const maxY = Math.max(0, bounds.height - panelRect.height);
+  const left = Math.max(0, Math.min(maxX, drag.left + event.clientX - drag.startX));
+  const top = Math.max(0, Math.min(maxY, drag.top + event.clientY - drag.startY));
+  panel.style.left = `${left}px`;
+  panel.style.top = `${top}px`;
+  panel.style.right = 'auto';
+  panel.style.bottom = 'auto';
+  const profile = uiProfileConfig();
+  profile.editorPosition = { x: left / Math.max(1, maxX), y: top / Math.max(1, maxY) };
+  saveUiLayout();
+  return true;
+}
+function finishUiEditorPanelDrag(event) {
+  if (!uiPanelDragState || (event && event.pointerId !== uiPanelDragState.pointerId)) return false;
+  $('ui-editor-panel').classList.remove('ui-editor-panel-dragging');
+  uiPanelDragState = null;
+  saveUiLayout();
+  return true;
+}
 function handleUiEditorPointerDown(event) {
   if (!uiEditMode || $('ui-editor-panel').contains(event.target)) return;
   const element = event.target.closest?.('[data-ui-editable]');
@@ -2003,6 +2108,7 @@ function handleUiEditorPointerDown(event) {
   void config;
 }
 function handleUiEditorPointerMove(event) {
+  if (moveUiEditorPanel(event)) return;
   if (!uiDragState || event.pointerId !== uiDragState.pointerId) return;
   event.preventDefault();
   const drag = uiDragState;
@@ -2012,6 +2118,7 @@ function handleUiEditorPointerMove(event) {
   saveUiLayout();
 }
 function finishUiEditorDrag(event) {
+  if (finishUiEditorPanelDrag(event)) return;
   if (!uiDragState || (event && event.pointerId !== uiDragState.pointerId)) return;
   uiDragState.element.classList.remove('ui-edit-dragging');
   uiDragState = null;
@@ -2025,6 +2132,7 @@ $('open-ui-editor').addEventListener('click', openInterfaceEditor);
 $('ui-editor-close').addEventListener('click', closeInterfaceEditor);
 $('ui-editor-done').addEventListener('click', closeInterfaceEditor);
 $('ui-editor-reset').addEventListener('click', resetUiLayout);
+$('ui-editor-panel').addEventListener('pointerdown', handleUiEditorPanelPointerDown);
 $('ui-editor-grid').addEventListener('change', () => {
   uiProfileConfig().grid = $('ui-editor-grid').checked;
   gameScreen.classList.toggle('ui-grid-visible', uiEditMode && uiProfileConfig().grid);
@@ -2062,6 +2170,9 @@ window.addEventListener('resize', () => {
     activeUiProfile = getUiProfile();
     if (uiEditMode) renderUiEditorElements();
     applyAllUiLayout();
+    applyUiEditorPanelPosition();
+  } else if (uiEditMode) {
+    applyUiEditorPanelPosition();
   }
 });
 

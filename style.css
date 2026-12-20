@@ -1298,6 +1298,11 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
 .bottom-right { width:min(340px,calc(100vw - 28px)); }
 .toast { width:min(390px,calc(100vw - 28px)); min-height:48px; align-self:flex-end; padding:15px 18px; border:1px solid rgba(110,203,235,.46); background:linear-gradient(100deg,rgba(4,14,26,.9),rgba(6,19,33,.82)),url('space-nebula.jpg') center 48%/cover; color:#e5f7ff; text-align:left; font-size:14px; font-weight:800; line-height:1.5; text-shadow:0 2px 6px #000; box-shadow:0 8px 26px rgba(0,0,0,.36); opacity:0; visibility:hidden; transform:translateY(6px); transition:opacity .2s,transform .2s,visibility .2s; }
 .toast.show { opacity:1; visibility:visible; transform:translateY(0); }
+/* Chat and notification messages are separate movable HUD elements. */
+.game-screen #toast { position:absolute; right:calc(12px + var(--safe-right)); bottom:calc(162px + var(--safe-bottom)); z-index:42; width:min(340px,calc(100vw - 28px)); align-self:auto; }
+@media (max-width:820px) { .game-screen #toast { right:5px; bottom:calc(92px + var(--safe-bottom)); width:min(390px,calc(100vw - 20px)); } }
+@media (max-width:650px) { .game-screen #toast { right:7px; bottom:calc(108px + var(--safe-bottom)); } }
+.game-screen:has(.station-panel:not(.hidden)) #toast { display:none; }
 @media (max-width:560px) {
   .lobby-row { align-items:flex-start; flex-direction:column; }
   .lobby-join { width:100%; }
@@ -1306,7 +1311,7 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
   .toast { width:min(360px,calc(100vw - 20px)); min-height:42px; font-size:12px; padding:11px 12px; }
 }
 
-/* 0.5.21 — WoW-style in-game interface edit mode. */
+/* 0.5.23 — directly selectable notification previews in the HUD editor. */
 .menu-nav-button#open-ui-editor { border-color:rgba(143,123,255,.32); color:#d5c9ff; background:linear-gradient(100deg,rgba(50,40,91,.38),rgba(9,28,44,.68)); }
 .menu-nav-button#open-ui-editor:hover { border-color:rgba(171,148,255,.8); background:rgba(65,49,111,.58); }
 .game-screen.ui-edit-mode { touch-action:pan-x pan-y; }
@@ -1339,7 +1344,10 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
   box-shadow:0 18px 56px rgba(0,0,0,.62),inset 0 1px rgba(255,255,255,.06);
   color:#dceffc; scrollbar-width:thin; scrollbar-color:#31536d transparent;
 }
-.ui-editor-header { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; padding-bottom:10px; border-bottom:1px solid rgba(122,184,218,.18); }
+.ui-editor-header { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; padding-bottom:10px; border-bottom:1px solid rgba(122,184,218,.18); cursor:grab; touch-action:none; user-select:none; }
+.ui-editor-header:active { cursor:grabbing; }
+.ui-editor-header button { cursor:pointer; touch-action:manipulation; }
+.ui-editor-panel-dragging { opacity:.96; user-select:none; }
 .ui-editor-header h2 { margin:3px 0 0; color:#e7f7ff; font-size:14px; letter-spacing:.07em; }
 .ui-editor-header .eyebrow { color:#8ddfff; font-size:8px; }
 .ui-editor-help { margin:10px 0; color:#93acbf; font-size:10px; line-height:1.45; }
@@ -1347,12 +1355,22 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
 .ui-editor-tools label { display:flex; align-items:center; gap:6px; padding:6px 8px; border:1px solid rgba(105,176,211,.2); background:rgba(11,34,52,.7); color:#c8e3f2; font-size:10px; }
 .ui-editor-tools input,.ui-editor-row input { accent-color:#66d7ff; }
 .ui-editor-section-title { margin:11px 0 7px; color:#7eb0c9; font:700 8px ui-monospace,monospace; letter-spacing:.13em; }
-.ui-editor-elements { display:flex; flex-direction:column; gap:4px; }
-.ui-editor-row { display:grid; grid-template-columns:minmax(0,1fr) 58px; gap:7px; align-items:center; padding:6px 7px; border:1px solid rgba(103,159,192,.14); background:rgba(10,28,44,.58); }
+.ui-editor-elements { display:flex; flex-direction:column; gap:7px; }
+.ui-editor-category { border:1px solid rgba(103,159,192,.2); background:rgba(6,20,33,.52); }
+.ui-editor-category>summary { position:relative; display:flex; flex-direction:column; gap:3px; padding:8px 9px; color:#9de3ff; font:700 9px ui-monospace,monospace; letter-spacing:.1em; cursor:pointer; list-style:none; }
+.ui-editor-category>summary::-webkit-details-marker { display:none; }
+.ui-editor-category>summary::after { content:'⌄'; position:absolute; right:10px; color:#77a9c2; }
+.ui-editor-category[open]>summary::after { content:'⌃'; }
+.ui-editor-category>summary small { max-width:95%; color:#708da2; font:9px/1.35 Arial,sans-serif; letter-spacing:0; }
+.ui-editor-category-items { display:flex; flex-direction:column; gap:4px; padding:0 5px 5px; }
+.ui-editor-row { display:grid; grid-template-columns:minmax(0,1fr) 67px; gap:6px; align-items:center; padding:6px 7px; border:1px solid rgba(103,159,192,.14); background:rgba(10,28,44,.58); }
 .ui-editor-row.selected { border-color:rgba(255,214,111,.65); background:rgba(84,62,27,.24); }
-.ui-editor-row label { display:flex; align-items:center; gap:7px; min-width:0; color:#cde2ed; font-size:10px; cursor:pointer; }
-.ui-editor-row label span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.ui-editor-row button { min-height:26px; border:1px solid rgba(109,196,231,.28); background:rgba(18,53,75,.72); color:#9fe6ff; font:700 8px ui-monospace,monospace; }
+.ui-editor-row label { display:flex; align-items:flex-start; gap:7px; min-width:0; color:#cde2ed; font-size:10px; cursor:pointer; }
+.ui-editor-row label input { margin-top:2px; flex:none; }
+.ui-editor-row label span { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.ui-editor-row label b { color:#d5eaf5; font-size:10px; line-height:1.2; }
+.ui-editor-row label small { color:#7895a9; font-size:8px; line-height:1.35; white-space:normal; }
+.ui-editor-row button { min-height:27px; padding:0 5px; border:1px solid rgba(109,196,231,.28); background:rgba(18,53,75,.72); color:#9fe6ff; font:700 8px ui-monospace,monospace; }
 .ui-editor-selection { margin-top:11px; padding:9px; border:1px solid rgba(108,186,222,.2); background:rgba(7,22,36,.72); }
 .ui-editor-selection> b { display:block; min-height:16px; color:#f5dc9a; font-size:11px; }
 .ui-editor-slider { display:block; margin-top:10px; }
@@ -1366,19 +1384,133 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
 @media (max-width:760px) {
   .ui-editor-panel { top:auto; bottom:calc(10px + var(--safe-bottom)); right:calc(9px + var(--safe-right)); width:min(300px,calc(100vw - 18px - var(--safe-left) - var(--safe-right))); max-height:min(56svh,520px); padding:11px; }
   .ui-editor-help { font-size:9px; }
-  .ui-editor-row { padding:5px; }
+  .ui-editor-row { padding:5px; grid-template-columns:minmax(0,1fr) 62px; }
+  .ui-editor-row label small { font-size:7px; }
 }
 @media (max-width:420px) {
   .ui-editor-panel { width:min(276px,calc(100vw - 16px)); max-height:52svh; }
   .ui-editor-header h2 { font-size:12px; }
   .ui-editor-row label { font-size:9px; }
+  .ui-editor-category>summary { padding:7px; }
+  .ui-editor-row label b { font-size:9px; }
 }
 .game-screen.ui-edit-mode [data-ui-editable].hidden:not(.ui-user-hidden) { display:block !important; }
 .game-screen.ui-edit-mode [data-ui-editable].ui-user-hidden { display:none !important; }
 .game-screen.ui-edit-mode [data-ui-editable] { pointer-events:auto !important; }
-.game-screen.ui-edit-mode #action-notice { opacity:.9 !important; visibility:visible !important; transform:translate(-50%,-50%) !important; }
+/* The selected position is applied inline by the editor. Do not force a centering transform here. */
+.game-screen.ui-edit-mode #action-notice { opacity:.9 !important; visibility:visible !important; }
+/* Both notification variants remain visible and directly selectable in the editor preview. */
+.game-screen.ui-edit-mode #toast.ui-editor-sample { display:block !important; opacity:1 !important; visibility:visible !important; transform:none !important; pointer-events:auto !important; z-index:110 !important; }
+.game-screen.ui-edit-mode #action-notice.ui-editor-sample { display:block !important; opacity:.9 !important; visibility:visible !important; pointer-events:auto !important; z-index:110 !important; }
 .game-screen.ui-edit-mode .touch-controls { display:block !important; }
 .game-screen.ui-edit-mode .touch-controls [data-ui-editable] { display:block !important; visibility:visible !important; }
 .game-screen.ui-edit-mode #death-overlay { background:rgba(3,9,16,.20); }
 
 .game-screen [data-ui-editable].ui-user-hidden { display:none !important; }
+
+
+/* 0.5.24 — shared default HUD layout aligned with the supplied in-game reference.
+   These are CSS defaults, so every new user/profile starts from the same layout;
+   explicit positions stored by the HUD editor continue to take precedence. */
+@media (min-width: 1121px) {
+  .top-bar {
+    width: min(955px,calc(100vw - 32px - var(--safe-left) - var(--safe-right)));
+    left: 50%; right: auto; top: var(--safe-top);
+    height: 48px; transform: translateX(-50%);
+  }
+  .hud-left {
+    left: calc(12px + var(--safe-left));
+    top: calc(58px + var(--safe-top));
+    width: min(236px,22vw);
+  }
+  .hud-left .pilot-card {
+    transform: scale(1.27);
+    transform-origin: top left;
+  }
+  .hud-right {
+    right: calc(12px + var(--safe-right));
+    top: calc(58px + var(--safe-top));
+    width: min(265px,24vw);
+  }
+  .hud-right .radar-card { padding: 16px 17px 12px; }
+  .hud-right .radar-card .card-label { font-size: 11px; margin-bottom: 14px; }
+  .hud-right .radar-card .card-label span { font-size: 9px; }
+  .hud-right #radar { height: 188px; }
+  .hud-right .radar-legend { font-size: 8px; gap: 8px; }
+  .station-panel {
+    left: 50%; right: auto;
+    width: min(690px,calc(100vw - 32px - var(--safe-left) - var(--safe-right)));
+    bottom: calc(18px + var(--safe-bottom));
+    padding: 0; border: 0; background: transparent; box-shadow: none;
+    transform: translateX(-50%);
+    max-height: none; overflow: visible;
+  }
+  .station-actions { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px 8px; }
+  .station-actions button {
+    min-height: 65px;
+    grid-template-columns: 35px minmax(0,1fr);
+    gap: 8px; padding: 6px 8px 6px 7px;
+  }
+  .station-actions button img { width: 32px; height: 32px; }
+  .station-actions button .action-key { width: 16px; height: 16px; top: 3px; left: 3px; font-size: 8px; }
+  .station-actions button .upgrade-copy { gap: 2px; }
+  .station-actions button .upgrade-copy b { font-size: 11px; }
+  .station-actions button .upgrade-copy small { font-size: 9px; line-height: 1.3; }
+  .bottom-right {
+    right: calc(12px + var(--safe-right));
+    bottom: calc(8px + var(--safe-bottom));
+    width: min(330px,calc(100vw - 28px - var(--safe-left) - var(--safe-right)));
+  }
+  .chat-messages { height: 99px; }
+}
+@media (max-width: 1120px) and (min-width: 901px) {
+  .hud-left .pilot-card { transform: scale(1.18); }
+  .station-panel { width: min(760px,calc(100vw - 220px - var(--safe-left) - var(--safe-right))); }
+  .station-actions button { min-height: 76px; }
+}
+@media (max-width: 900px) {
+  .top-bar { width: calc(100vw - 18px - var(--safe-left) - var(--safe-right)); }
+  .hud-left { left: calc(8px + var(--safe-left)); top: calc(60px + var(--safe-top)); width: 205px; }
+  .hud-left .pilot-card { transform: scale(1.12); }
+  .hud-right { right: calc(8px + var(--safe-right)); top: calc(60px + var(--safe-top)); width: 176px; }
+  .bottom-right { right: calc(8px + var(--safe-right)); width: 210px; }
+  .station-panel { width: min(560px,calc(100vw - 24px - var(--safe-left) - var(--safe-right))); }
+  .station-actions button { min-height: 72px; }
+}
+@media (max-width: 820px) {
+  .hud-left .pilot-card { transform: scale(1.08); }
+  .station-panel { width: calc(100vw - 18px - var(--safe-left) - var(--safe-right)); }
+  .station-actions { gap: 6px; }
+  .station-actions button { min-height: 68px; }
+}
+@media (max-width: 650px) {
+  .top-bar {
+    width: calc(100vw - 10px - var(--safe-left) - var(--safe-right));
+    min-height: 42px; height: auto; flex-wrap: wrap;
+    gap: 4px 8px; padding: 4px 7px;
+  }
+  .hud-left { top: calc(54px + var(--safe-top)); left: calc(5px + var(--safe-left)); width: min(44vw,166px); }
+  .hud-left .pilot-card { transform: scale(1.04); }
+  .hud-right { top: calc(54px + var(--safe-top)); right: calc(5px + var(--safe-right)); width: min(34vw,132px); }
+  .hud-right .radar-card { padding: 8px; }
+  .hud-right .radar-card .card-label { font-size: 7.5px; margin-bottom: 7px; }
+  .hud-right .radar-card .card-label span { font-size: 6px; }
+  .hud-right #radar { height: clamp(86px,23.4vw,120px); }
+  .hud-right .radar-legend { font-size: 5.5px; gap: 3px; }
+  .station-panel { width: calc(100vw - 12px - var(--safe-left) - var(--safe-right)); bottom: calc(6px + var(--safe-bottom)); }
+  .station-actions { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
+  .station-actions button { min-height: 62px; grid-template-columns: 30px minmax(0,1fr); gap: 5px; padding: 6px 5px 5px 9px; }
+  .station-actions button img { width: 27px; height: 27px; }
+  .station-actions button .upgrade-copy b { font-size: 9px; }
+  .station-actions button .upgrade-copy small { font-size: 7px; }
+  .bottom-right { width: min(45vw,178px); right: 5px; bottom: calc(5px + var(--safe-bottom)); }
+}
+@media (max-width: 520px) {
+  .station-actions button { min-height: 58px; grid-template-columns: 24px minmax(0,1fr); gap: 4px; padding-left: 7px; }
+  .station-actions button img { width: 23px; height: 23px; }
+  .station-actions button .upgrade-copy b { font-size: 8px; }
+  .station-actions button .upgrade-copy small { font-size: 6.5px; }
+}
+@media (pointer: coarse), (hover: none) and (max-width: 900px) {
+  .bottom-right { bottom: calc(112px + var(--safe-bottom)); width: min(43vw,160px); }
+}
