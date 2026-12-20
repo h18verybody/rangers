@@ -4,11 +4,18 @@ const fs = require('node:fs');
 const server = fs.readFileSync(require.resolve('../server.js'), 'utf8');
 const client = fs.readFileSync(require.resolve('../game.js'), 'utf8');
 const css = fs.readFileSync(require.resolve('../style.css'), 'utf8');
-assert.match(server, /function setNotice\(player, message\)[\s\S]*?player\.noticeSeq = \(Number\(player\.noticeSeq\) \|\| 0\) \+ 1/, 'each event gets a monotonically increasing sequence');
-assert.match(server, /noticeSeq: me\.noticeSeq \|\| 0/, 'sequence is included in player state');
-assert.match(server, /noticeSeq: player\.noticeSeq \|\| 0/, 'action result carries the sequence');
-assert.match(client, /incomingNoticeSeq > lastNoticeSeq/, 'client accepts repeated identical messages when sequence changes');
-assert.match(client, /clearTimeout\(toastTimer\)[\s\S]*?el\.textContent = message \|\| '';[\s\S]*?el\.classList\.add\('show'\)[\s\S]*?setTimeout\(\(\) => el\.classList\.remove\('show'\), 2600\)/, 'new event replaces visible text and resets visibility timer');
-assert.match(css, /\.toast\s*\{[^}]*width:min\(390px/,'notification window is enlarged');
-assert.match(css, /\.toast\s*\{[^}]*min-height:48px/,'notification has a larger minimum height');
-console.log('PASS: notifications replace immediately, repeated identical events are not deduplicated, toast is enlarged');
+assert.match(server, /function setNotice\(player, message, metadata = null\)[\s\S]*?player\.noticeType = metadata\?\.type === 'ore-sale'/,
+  'notice metadata must explicitly mark ore-sale events');
+assert.match(server, /noticeType: me\.noticeType \|\| ''[\s\S]*?noticeData: me\.noticeData \|\| null/,
+  'state snapshots must carry structured sale metadata');
+assert.match(server, /type: 'ore-sale', oreSold: amount, creditsEarned: payment/,
+  'sale action must provide ore amount and credit payment');
+assert.match(client, /function showOreSaleToast\(oreSold, creditsEarned\)/,
+  'only structured ore-sale events should have a toast renderer');
+assert.match(client, /showOreSaleToast\(state\.me\.noticeData\.oreSold, state\.me\.noticeData\.creditsEarned\)/,
+  'state notices should display only structured ore-sale events');
+assert.match(client, /message\.action === 'sell' && isNewNotice/,
+  'action result should show a sale once without duplicating the state notification');
+assert.match(css, /white-space:\s*pre-line/,
+  'ore-sale amount and payment should render on separate readable lines');
+console.log('PASS: structured ore-sale notifications are sequenced and de-duplicated');

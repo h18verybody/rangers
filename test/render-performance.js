@@ -24,8 +24,9 @@ if (!game.includes('ship-fast-058.webp') || !game.includes('const MAX_GAMEPLAY_S
   throw new Error('Compact gameplay ship texture cache is not enabled');
 }
 if (!game.includes('const MAX_QUALITY_SCALE = 1.0')) throw new Error('Canvas backing scale must stay capped at 1x');
-if (!game.includes('frameMsAverage > 18.8')) throw new Error('Adaptive canvas quality should react to sustained GPU-bound frames near 52 FPS');
-if (!game.includes('qualityScale - .04')) throw new Error('Adaptive canvas quality should make a controlled small downscale step');
-if (!game.includes('1024 / Math.max(canvasW, canvasH)')) throw new Error('Vignette backing store must be capped at 1024px');
+if (!game.includes('const TARGET_RENDER_FPS = 50')) throw new Error('Desktop renderer must cap fullscreen work at 50 FPS');
+if (!game.includes('const RENDER_INTERVAL_MS = 1000 / TARGET_RENDER_FPS')) throw new Error('Frame pacing interval must derive from the target FPS');
+if (!game.includes('function rebuildBackgroundLayer()')) throw new Error('Fullscreen background should be composited once per resize');
+if (!game.includes('ctx.drawImage(backgroundLayer, 0, 0, canvasW, canvasH)')) throw new Error('Live renderer should use the cached background bitmap');
 if (!game.includes('pruneAsteroidSpriteCache(fresh.asteroids)')) throw new Error('Asteroid sprite cache must prune removed entities');
 console.log('PASS: cached world boundary, lightweight safe zone, compact ship/base textures, 1x canvas cap and bounded asteroid cache');

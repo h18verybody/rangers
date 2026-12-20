@@ -47,6 +47,12 @@ let gameplayShipScale = 1;
 let qualityScale = Math.min(window.devicePixelRatio || 1, 1.0);
 const MAX_QUALITY_SCALE = 1.0;
 const MIN_QUALITY_SCALE = 0.65;
+// Bound full-screen Canvas work on GPUs that otherwise render at the monitor's
+// maximum refresh rate. A deadline accumulator preserves the requested average
+// cadence on 60/72/120/144 Hz displays instead of blindly skipping every Nth frame.
+const TARGET_RENDER_FPS = 50;
+const RENDER_INTERVAL_MS = 1000 / TARGET_RENDER_FPS;
+let nextRenderAt = 0;
 let lastFrameAt = 0;
 let frameMsAverage = 16.7;
 let fpsFrames = 0;
@@ -88,9 +94,10 @@ for (const [hullId, src] of Object.entries(SHIP_ASSETS)) {
   image.src = src;
   shipImageCache[hullId] = image;
 }
-let vignetteLayer = null;
+let backgroundLayer = null;
 const spaceBackground = new Image();
 spaceBackground.decoding = 'async';
+spaceBackground.onload = () => rebuildBackgroundLayer();
 spaceBackground.src = 'space-nebula.jpg';
 
 const MAX_GAMEPLAY_SHIP_TEXTURE_SIDE = 256;
@@ -163,25 +170,40 @@ function resize() {
   ctx.setTransform(deviceScale, 0, 0, deviceScale, 0, 0);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  rebuildVignette();
+  rebuildBackgroundLayer();
 }
 
-function rebuildVignette() {
-  // Release the previous backing store on resize, and cap this subtle overlay
-  // to 1024px on its longest side instead of allocating a full 4K canvas.
-  if (vignetteLayer) { vignetteLayer.width = 1; vignetteLayer.height = 1; }
-  const overlayScale = Math.min(1, 1024 / Math.max(canvasW, canvasH));
-  const overlayW = Math.max(1, Math.ceil(canvasW * overlayScale));
-  const overlayH = Math.max(1, Math.ceil(canvasH * overlayScale));
-  vignetteLayer = document.createElement('canvas');
-  vignetteLayer.width = overlayW;
-  vignetteLayer.height = overlayH;
-  const g = vignetteLayer.getContext('2d');
-  const vignette = g.createRadialGradient(overlayW / 2, overlayH / 2, Math.min(overlayW, overlayH) * .18, overlayW / 2, overlayH / 2, Math.max(overlayW, overlayH) * .76);
+function rebuildBackgroundLayer() {
+  // Composite the static nebula, dark overlay and vignette once per resize.
+  // The live frame renderer then performs one fullscreen bitmap blit rather
+  // than several full-canvas fills and image composites on every frame.
+  if (backgroundLayer) { backgroundLayer.width = 1; backgroundLayer.height = 1; }
+  if (!canvasW || !canvasH) { backgroundLayer = null; return; }
+  const layerScale = Math.min(1, 1600 / Math.max(canvasW, canvasH));
+  const layerW = Math.max(1, Math.ceil(canvasW * layerScale));
+  const layerH = Math.max(1, Math.ceil(canvasH * layerScale));
+  const layer = document.createElement('canvas');
+  layer.width = layerW;
+  layer.height = layerH;
+  const g = layer.getContext('2d', { alpha: false });
+  g.fillStyle = '#030914';
+  g.fillRect(0, 0, layerW, layerH);
+  if (spaceBackground.complete && spaceBackground.naturalWidth) {
+    const scale = Math.max(layerW / spaceBackground.naturalWidth, layerH / spaceBackground.naturalHeight);
+    const width = spaceBackground.naturalWidth * scale * 1.12;
+    const height = spaceBackground.naturalHeight * scale * 1.12;
+    g.globalAlpha = 0.94;
+    g.drawImage(spaceBackground, (layerW - width) / 2, (layerH - height) / 2, width, height);
+    g.globalAlpha = 1;
+  }
+  g.fillStyle = 'rgba(2,8,18,.27)';
+  g.fillRect(0, 0, layerW, layerH);
+  const vignette = g.createRadialGradient(layerW / 2, layerH / 2, Math.min(layerW, layerH) * .18, layerW / 2, layerH / 2, Math.max(layerW, layerH) * .76);
   vignette.addColorStop(0, 'rgba(0,0,0,0)');
   vignette.addColorStop(1, 'rgba(0,3,10,.4)');
   g.fillStyle = vignette;
-  g.fillRect(0, 0, overlayW, overlayH);
+  g.fillRect(0, 0, layerW, layerH);
+  backgroundLayer = layer;
 }
 window.addEventListener('resize', resize);
 resize();
@@ -254,12 +276,12 @@ function applyRealtimeState(fresh) {
   stateReceivedAt = performance.now();
   if (state.me?.notice) {
     const incomingNoticeSeq = Number(state.me.noticeSeq) || 0;
-    // Sequence numbers make repeated identical events visible too, and ensure
-    // a newer event replaces the current notification instead of being queued.
     if (incomingNoticeSeq > lastNoticeSeq || (!incomingNoticeSeq && state.me.notice !== lastNotice)) {
       lastNoticeSeq = Math.max(lastNoticeSeq, incomingNoticeSeq);
       lastNotice = state.me.notice;
-      showToast(state.me.notice);
+      if (state.me.noticeType === 'ore-sale' && state.me.noticeData) {
+        showOreSaleToast(state.me.noticeData.oreSold, state.me.noticeData.creditsEarned);
+      }
     }
   }
   renderHud();
@@ -310,8 +332,12 @@ function connectRealtime() {
       } else if (message.type === 'action_result') {
         if (message.ok) {
           lastNotice = message.message || '';
-          lastNoticeSeq = Math.max(lastNoticeSeq, Number(message.noticeSeq) || 0);
-          showToast(message.message || 'Готово.');
+          const incomingNoticeSeq = Number(message.noticeSeq) || 0;
+          const isNewNotice = incomingNoticeSeq > lastNoticeSeq;
+          lastNoticeSeq = Math.max(lastNoticeSeq, incomingNoticeSeq);
+          if (message.action === 'sell' && isNewNotice) {
+            showOreSaleToast(message.oreSold, message.creditsEarned);
+          }
           if (['weapon', 'repair', 'engine'].includes(message.action)) flashUpgrade(message.action);
           if (message.action === 'switch-ship') closeShipChangePicker();
         } else {
@@ -513,6 +539,7 @@ async function enterGame(mode) {
     previousEntityCache.clear();
     stateReceivedAt = performance.now();
     lastNotice = '';
+    lastNoticeSeq = 0;
     lastChatIds = new Set();
     lastInputSentAt = 0;
     intentionalDisconnect = false;
@@ -521,6 +548,7 @@ async function enterGame(mode) {
     renderHud();
     showToast(siege ? 'Осада Гелиоса началась. Защитите базу!' : (solo ? 'Одиночный сектор открыт. Удачной охоты!' : `Вы вошли в сектор ${session.room}.`));
     lastFrameAt = 0;
+    nextRenderAt = 0;
     fpsWindowAt = performance.now();
     requestAnimationFrame(frame);
   } catch (err) {
@@ -876,25 +904,22 @@ if (touchStopButton) {
   touchStopButton.addEventListener('lostpointercapture', releaseTouchStop);
 }
 
-function showToast(message) {
+function showOreSaleToast(oreSold, creditsEarned) {
+  const sold = Number(oreSold);
+  const earned = Number(creditsEarned);
+  if (!Number.isFinite(sold) || sold <= 0 || !Number.isFinite(earned) || earned < 0) return;
   const el = $('toast');
   if (!el) return;
   clearTimeout(toastTimer);
-  // Latest event wins: replace text in-place while the toast is already visible.
-  // The timer is restarted on every event, so rapid events never queue behind one another.
-  el.textContent = message || '';
+  el.textContent = `Продано руды: ${Math.round(sold).toLocaleString('ru-RU')} ед.\nПолучено денег: ${Math.round(earned).toLocaleString('ru-RU')} кр.`;
   el.classList.add('show');
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
 }
-let purchaseErrorTimer = null;
-function showPurchaseError(message) {
-  const el = $('action-notice');
-  if (!el) { showToast(message); return; }
-  el.textContent = message || 'Покупка не выполнена.';
-  el.classList.add('show');
-  clearTimeout(purchaseErrorTimer);
-  purchaseErrorTimer = setTimeout(() => el.classList.remove('show'), 1500);
-}
+
+// Other transient messages are intentionally suppressed. Only a successful
+// ore sale is surfaced as a floating notification on desktop and mobile.
+function showToast() { return false; }
+function showPurchaseError() { return false; }
 
 function selfPlayer() {
   if (!state || !session) return null;
@@ -1099,22 +1124,13 @@ function predict(entity, maxSeconds = 0.13) {
   return { ...entity, x: entity.x + (entity.vx || 0) * seconds, y: entity.y + (entity.vy || 0) * seconds };
 }
 
-function drawBackground(camera) {
+function drawBackground() {
+  if (backgroundLayer) {
+    ctx.drawImage(backgroundLayer, 0, 0, canvasW, canvasH);
+    return;
+  }
   ctx.fillStyle = '#030914';
   ctx.fillRect(0, 0, canvasW, canvasH);
-  if (spaceBackground.complete && spaceBackground.naturalWidth) {
-    const scale = Math.max(canvasW / spaceBackground.naturalWidth, canvasH / spaceBackground.naturalHeight);
-    const width = spaceBackground.naturalWidth * scale * 1.12;
-    const height = spaceBackground.naturalHeight * scale * 1.12;
-    const driftX = ((camera.x / 3200) - 0.5) * 64;
-    const driftY = ((camera.y / 2400) - 0.5) * 44;
-    ctx.globalAlpha = 0.94;
-    ctx.drawImage(spaceBackground, (canvasW - width) / 2 - driftX, (canvasH - height) / 2 - driftY, width, height);
-    ctx.globalAlpha = 1;
-  }
-  ctx.fillStyle = 'rgba(2,8,18,.27)';
-  ctx.fillRect(0, 0, canvasW, canvasH);
-  if (vignetteLayer) ctx.drawImage(vignetteLayer, 0, 0, canvasW, canvasH);
 }
 
 let baseSpriteCache = null;
@@ -1836,7 +1852,7 @@ function draw(now) {
   if (!me) return;
   const visualMe = predict(me);
   const camera = { x: visualMe.x, y: visualMe.y };
-  drawBackground(camera);
+  drawBackground();
   drawSafeZone(camera);
   for (const s of state.stations) drawStation(s, camera);
   for (const a of state.asteroids) drawAsteroid(a, camera);
@@ -1863,8 +1879,10 @@ function updatePerformance(now) {
   if (lastFrameAt) {
     const dt = now - lastFrameAt;
     frameMsAverage = frameMsAverage * .9 + dt * .1;
-    if (dt > 24) { slowWindowFrames++; goodWindowFrames = 0; }
-    else if (dt < 18) { goodWindowFrames++; slowWindowFrames = Math.max(0, slowWindowFrames - 1); }
+    // Do not mistake the intentional 50 FPS cap for a slow frame. Only step
+    // resolution down after sustained overruns beyond the scheduled budget.
+    if (dt > RENDER_INTERVAL_MS * 1.55) { slowWindowFrames++; goodWindowFrames = 0; }
+    else if (dt < RENDER_INTERVAL_MS * 1.2) { goodWindowFrames++; slowWindowFrames = Math.max(0, slowWindowFrames - 1); }
   }
   lastFrameAt = now;
   fpsFrames++;
@@ -1873,21 +1891,13 @@ function updatePerformance(now) {
     $('fps-display').textContent = `${Math.round(fpsFrames * 1000 / (now - fpsWindowAt))} FPS`;
     fpsFrames = 0; fpsWindowAt = now;
     const maxScale = Math.min(window.devicePixelRatio || 1, MAX_QUALITY_SCALE);
-    // React quickly to sustained slow frames. At 5 FPS the old frame-count
-    // threshold took many seconds to reduce resolution; this time-based check
-    // lowers only the canvas backing resolution, never the HD ship source art.
-    if (frameMsAverage > 75 && qualityScale > MIN_QUALITY_SCALE) {
-      qualityScale = Math.max(MIN_QUALITY_SCALE, qualityScale - .16);
+    if (frameMsAverage > RENDER_INTERVAL_MS * 1.65 && qualityScale > MIN_QUALITY_SCALE) {
+      qualityScale = Math.max(MIN_QUALITY_SCALE, qualityScale - .12);
       slowWindowFrames = 0; goodWindowFrames = 0; resize();
-    } else if (frameMsAverage > 38 && qualityScale > MIN_QUALITY_SCALE) {
-      qualityScale = Math.max(MIN_QUALITY_SCALE, qualityScale - .08);
+    } else if (frameMsAverage > RENDER_INTERVAL_MS * 1.35 && qualityScale > MIN_QUALITY_SCALE) {
+      qualityScale = Math.max(MIN_QUALITY_SCALE, qualityScale - .06);
       slowWindowFrames = 0; goodWindowFrames = 0; resize();
-    } else if (frameMsAverage > 18.8 && qualityScale > MIN_QUALITY_SCALE) {
-      // A sustained ~52-53 FPS GPU-bound frame time is enough to lower the
-      // drawing resolution slightly, rather than waiting until <26 FPS.
-      qualityScale = Math.max(MIN_QUALITY_SCALE, qualityScale - .04);
-      slowWindowFrames = 0; goodWindowFrames = 0; resize();
-    } else if (goodWindowFrames > 240 && frameMsAverage < 20 && qualityScale < maxScale) {
+    } else if (goodWindowFrames > 240 && frameMsAverage < RENDER_INTERVAL_MS * 1.15 && qualityScale < maxScale) {
       qualityScale = Math.min(maxScale, qualityScale + .025);
       goodWindowFrames = 0; resize();
     }
@@ -1895,11 +1905,17 @@ function updatePerformance(now) {
 }
 
 function frame(now) {
-  if (!session) return;
+  if (!session) { nextRenderAt = 0; return; }
+  // Keep the cadence stable on refresh rates that are not integer multiples
+  // of 50 Hz (including 60 and 72 Hz) by advancing an absolute deadline.
+  requestAnimationFrame(frame);
+  if (!nextRenderAt) nextRenderAt = now;
+  if (now + .25 < nextRenderAt) return;
+  const lateBy = Math.max(0, now - nextRenderAt);
+  nextRenderAt += (Math.floor(lateBy / RENDER_INTERVAL_MS) + 1) * RENDER_INTERVAL_MS;
   updatePerformance(now);
   if (!uiEditorPreview && !uiEditMode) syncState(now);
   draw(now);
-  requestAnimationFrame(frame);
 }
 
 
@@ -2215,7 +2231,7 @@ function beginUiEditorPreview() {
     // Both notification types are rendered as ordinary in-game examples so
     // they can be selected directly on the HUD without using the category list.
     const toast = $('toast');
-    toast.textContent = 'Получено 25 кредитов.';
+    toast.textContent = 'Продано руды: 25 ед.\nПолучено денег: 300 кр.';
     toast.classList.add('show', 'ui-editor-sample');
     toast.setAttribute('aria-label', 'Пример всплывающего уведомления. Нажмите, чтобы настроить.');
     const actionNotice = $('action-notice');

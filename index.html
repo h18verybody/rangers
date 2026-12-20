@@ -6,9 +6,23 @@
   <meta name="theme-color" content="#07111e" />
   <title>Предел — Свободные рейнджеры</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="pwa-icon-192.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <section id="orientation-guard" role="dialog" aria-modal="true" aria-labelledby="orientation-guard-title" aria-describedby="orientation-guard-status">
+    <div class="orientation-guard-card">
+      <div class="orientation-device-icon" aria-hidden="true"><span></span></div>
+      <p class="orientation-eyebrow">ПРЕДЕЛ · МОБИЛЬНЫЙ РЕЖИМ</p>
+      <h2 id="orientation-guard-title">Поверните устройство горизонтально</h2>
+      <p class="orientation-guard-copy">Игра работает только в альбомной ориентации. Попробуйте включить блокировку поворота экрана.</p>
+      <button id="orientation-lock-button" type="button">Включить горизонтальный режим</button>
+      <p id="orientation-guard-status" role="status" aria-live="polite">Если экран не повернётся автоматически, поверните телефон боком.</p>
+    </div>
+  </section>
   <span class="visually-hidden" aria-hidden="true"></span>
   <div id="join-screen" class="join-screen">
     <div class="join-backdrop"></div>
@@ -22,7 +36,7 @@
           </div>
         </div>
         <div class="menu-header-status"><span class="live-dot"></span> СВОБОДНЫЙ КОСМОС <i>·</i> SOLO / CO-OP ДО 8 ПИЛОТОВ</div>
-        <div class="menu-version-pill">0.5.26 <span>PHONE HUD + VECTOR FLIGHT</span></div>
+        <div class="menu-version-pill">0.5.29 <span>MOBILE LANDSCAPE LOCK</span></div>
       </header>
 
       <nav class="menu-nav" aria-label="Главное меню">
@@ -68,7 +82,7 @@
         <div class="menu-ship-heading"><div class="menu-section-title"><span>АНГАР · ДОК 07</span><b>ВЫБЕРИ КОРАБЛЬ ДЛЯ ВЫЛЕТА</b></div><p>Пять корпусов · пять стилей боя</p></div>
         <div id="ship-cards" class="ship-cards" aria-label="Выбор корпуса"></div>
       </section>
-      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.26</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.29</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
     </div>
     <div id="lobbies-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="lobbies-title">
       <div class="settings-backdrop" data-close-lobbies></div>
@@ -251,6 +265,7 @@
       <p id="ui-editor-status" class="ui-editor-status" aria-live="polite">Макет сохраняется автоматически.</p>
     </aside>
   </main>
+  <script src="orientation-lock.js"></script>
   <script src="ships.js"></script>
   <script src="aim-utils.js"></script>
   <script src="game.js"></script>

@@ -40,6 +40,7 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.webp': 'image/webp',
@@ -83,9 +84,14 @@ const roomCode = () => {
   return Array.from({ length: 5 }, () => alphabet[crypto.randomInt(alphabet.length)]).join('');
 };
 
-function setNotice(player, message) {
+function setNotice(player, message, metadata = null) {
   if (!player) return;
   player.notice = String(message || '');
+  player.noticeType = metadata?.type === 'ore-sale' ? 'ore-sale' : '';
+  player.noticeData = player.noticeType === 'ore-sale' ? {
+    oreSold: Math.max(0, Math.round(Number(metadata.oreSold) || 0)),
+    creditsEarned: Math.max(0, Math.round(Number(metadata.creditsEarned) || 0))
+  } : null;
   player.noticeSeq = (Number(player.noticeSeq) || 0) + 1;
 }
 
@@ -320,8 +326,8 @@ function performAction(room, player, action, payload = {}) {
     player.ore = 0;
     player.credits += payment;
     player.score += payment;
-    setNotice(player, `Сдано ${amount} ед. руды: +${payment} кр.`);
-    return { ok: true, message: player.notice };
+    setNotice(player, `Сдано ${amount} ед. руды: +${payment} кр.`, { type: 'ore-sale', oreSold: amount, creditsEarned: payment });
+    return { ok: true, message: player.notice, noticeType: 'ore-sale', oreSold: amount, creditsEarned: payment };
   }
   if (action === 'repair') {
     const level = Math.max(0, Number(player.repairLevel) || 0);
@@ -659,7 +665,7 @@ function publicState(room, playerId, knownChatVersion = -1, knownAsteroidVersion
   const common = getRoomSnapshot(room);
   return {
     ...common,
-    me: { id: me.id, name: me.name, notice: me.notice, noticeSeq: me.noticeSeq || 0, docked: Boolean(nearestStation(room, me)) },
+    me: { id: me.id, name: me.name, notice: me.notice, noticeSeq: me.noticeSeq || 0, noticeType: me.noticeType || '', noticeData: me.noticeData || null, docked: Boolean(nearestStation(room, me)) },
     asteroidVersion: room.asteroidVersion,
     // Static asteroid positions are sent once, then only when the field changes.
     asteroids: knownAsteroidVersion === room.asteroidVersion ? null : common.asteroids,
