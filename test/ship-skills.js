@@ -21,6 +21,23 @@ assert.equal(ships.repair.stats.repairRate, 0.65, 'repair frigate keeps its self
 assert.equal(ships.myoplasma.stats.weaponDamage, 1.25, 'assault hull has a 25% primary weapon bonus');
 assert.equal(ships.pigamar.stats.missileDamage, 2, 'Pigamar keeps original missile damage');
 assert.equal(ships.pigamar.stats.missileRange, 900, 'Pigamar has improved missile acquisition range');
+assert.equal(ships.fast.stats.thrust, 1.12, 'interceptor has the described 12% acceleration bonus');
+assert.equal(ships.aegis.stats.speed, 0.91, 'Aegis has the described 9% speed penalty');
+assert.equal(ships.aegis.stats.thrust, 0.94, 'Aegis has the described 6% thrust penalty');
+assert.equal(ships.repair.stats.speed, 0.98, 'repair frigate has the described 2% speed penalty');
+assert.equal(ships.myoplasma.stats.speed, 0.98, 'assault hull has the described 2% speed penalty');
+assert.equal(ships.myoplasma.stats.fireDelay, 0.96, 'assault hull has the described 4% faster shot interval');
+assert.equal(ships.pigamar.stats.speed, 0.94, 'missile carrier has the described 6% speed penalty');
+assert.equal(ships.pigamar.stats.thrust, 0.96, 'missile carrier has the described 4% thrust penalty');
+assert.equal(ships.pigamar.stats.fireDelay, 2.25, 'missile carrier has the described longer reload interval');
+for (const id of ['fast','aegis','repair','myoplasma','pigamar']) {
+  assert.ok(ships[id].bonus.length > 10 && ships[id].skillDescription.length > 30, `${id} must have visible and detailed mechanic descriptions`);
+}
+assert.match(ships.pigamar.skillDescription, /×2,25/, 'Pigamar description discloses the slow missile reload');
+assert.match(ships.fast.skillDescription, /\+12% тяги/, 'interceptor description discloses thrust');
+assert.match(ships.aegis.skillDescription, /−9% скорость, −6% тяга/, 'Aegis description discloses mobility trade-offs');
+assert.match(ships.repair.skillDescription, /без задержки/, 'repair description distinguishes immediate ally support from delayed self-repair');
+assert.match(ships.myoplasma.skillDescription, /×0,96/, 'assault description discloses its fire-delay modifier');
 const mainTier = [0, 1, 1.15, 1.3, 1.55, 2.0];
 const sideTier = [0, 0, 0, 0.30, 0.60, 1.0];
 assert.ok(mainTier[2] < mainTier[3] && mainTier[3] < mainTier[4] && mainTier[4] < mainTier[5], 'regular weapon tiers increase smoothly');

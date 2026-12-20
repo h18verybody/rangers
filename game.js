@@ -15,25 +15,48 @@ let uiEditorPreview = false;
 let uiEditMode = false;
 let uiEditorPanelHidden = false;
 const menuMusic = $('menu-music');
+const battleMusic = $('battle-music');
 const menuMusicToggle = $('menu-music-toggle');
+const menuMusicLabel = $('menu-music-label');
+const menuMusicVolume = $('menu-music-volume');
+const menuMusicVolumeValue = $('menu-music-volume-value');
 const MENU_MUSIC_PREF_KEY = 'predel-menu-music-enabled';
+const MENU_MUSIC_VOLUME_KEY = 'predel-menu-music-volume';
 let menuMusicEnabled = localStorage.getItem(MENU_MUSIC_PREF_KEY) !== '0';
-if (menuMusic) { menuMusic.loop = true; menuMusic.volume = 0.28; menuMusic.preload = 'none'; }
+let musicVolume = Math.max(0, Math.min(1, (Number(localStorage.getItem(MENU_MUSIC_VOLUME_KEY)) || 28) / 100));
+if (menuMusic) { menuMusic.loop = true; menuMusic.preload = 'none'; }
+if (battleMusic) { battleMusic.loop = true; battleMusic.preload = 'none'; }
+function applyMusicVolume() {
+  if (menuMusic) menuMusic.volume = musicVolume;
+  if (battleMusic) battleMusic.volume = musicVolume;
+  if (menuMusicVolume) menuMusicVolume.value = String(Math.round(musicVolume * 100));
+  if (menuMusicVolumeValue) menuMusicVolumeValue.textContent = `${Math.round(musicVolume * 100)}%`;
+}
 function refreshMenuMusicButton() {
   if (!menuMusicToggle) return;
-  menuMusicToggle.textContent = menuMusicEnabled ? '♫ МУЗЫКА ВКЛ.' : '♫ МУЗЫКА ВЫКЛ.';
+  if (menuMusicLabel) menuMusicLabel.textContent = menuMusicEnabled ? '♫ МУЗЫКА ВКЛ.' : '♫ МУЗЫКА ВЫКЛ.';
+  else menuMusicToggle.textContent = menuMusicEnabled ? '♫ МУЗЫКА ВКЛ.' : '♫ МУЗЫКА ВЫКЛ.';
   menuMusicToggle.setAttribute('aria-pressed', String(menuMusicEnabled));
-  menuMusicToggle.title = menuMusicEnabled ? 'Отключить музыку главного меню' : 'Включить музыку главного меню';
-}
-function startMenuMusic() {
-  if (!menuMusic || !menuMusicEnabled || joinScreen.classList.contains('hidden')) return;
-  // Browser autoplay rules require a user gesture; pointer/keyboard handlers
-  // below make the first interaction the unlock point.
-  const playback = menuMusic.play();
-  if (playback && typeof playback.catch === 'function') playback.catch(() => {});
+  menuMusicToggle.title = menuMusicEnabled ? 'Отключить музыку' : 'Включить музыку';
+  applyMusicVolume();
 }
 function stopMenuMusic() {
   if (menuMusic && !menuMusic.paused) menuMusic.pause();
+}
+function stopBattleMusic() {
+  if (battleMusic && !battleMusic.paused) battleMusic.pause();
+}
+function startMenuMusic() {
+  stopBattleMusic();
+  if (!menuMusic || !menuMusicEnabled || joinScreen.classList.contains('hidden')) return;
+  const playback = menuMusic.play();
+  if (playback && typeof playback.catch === 'function') playback.catch(() => {});
+}
+function startBattleMusic() {
+  stopMenuMusic();
+  if (!battleMusic || !menuMusicEnabled || gameScreen.classList.contains('hidden')) return;
+  const playback = battleMusic.play();
+  if (playback && typeof playback.catch === 'function') playback.catch(() => {});
 }
 if (menuMusicToggle) {
   refreshMenuMusicButton();
@@ -41,11 +64,29 @@ if (menuMusicToggle) {
     menuMusicEnabled = !menuMusicEnabled;
     localStorage.setItem(MENU_MUSIC_PREF_KEY, menuMusicEnabled ? '1' : '0');
     refreshMenuMusicButton();
-    if (menuMusicEnabled) startMenuMusic(); else stopMenuMusic();
+    if (menuMusicEnabled) {
+      if (!gameScreen.classList.contains('hidden')) startBattleMusic(); else startMenuMusic();
+    } else { stopMenuMusic(); stopBattleMusic(); }
   });
 }
-document.addEventListener('pointerdown', () => startMenuMusic(), { passive: true });
-document.addEventListener('keydown', () => startMenuMusic());
+if (menuMusicVolume) {
+  musicVolume = Math.max(0, Math.min(1, (Number(menuMusicVolume.value) || 28) / 100));
+  try { const saved = localStorage.getItem(MENU_MUSIC_VOLUME_KEY); if (saved !== null) musicVolume = Math.max(0, Math.min(1, Number(saved) / 100)); } catch {}
+  menuMusicVolume.addEventListener('input', () => {
+    musicVolume = Math.max(0, Math.min(1, Number(menuMusicVolume.value) / 100));
+    try { localStorage.setItem(MENU_MUSIC_VOLUME_KEY, String(Math.round(musicVolume * 100))); } catch {}
+    applyMusicVolume();
+  });
+}
+applyMusicVolume();
+document.addEventListener('pointerdown', () => {
+  if (!joinScreen.classList.contains('hidden')) startMenuMusic();
+  else if (!gameScreen.classList.contains('hidden')) startBattleMusic();
+}, { passive: true });
+document.addEventListener('keydown', () => {
+  if (!joinScreen.classList.contains('hidden')) startMenuMusic();
+  else if (!gameScreen.classList.contains('hidden')) startBattleMusic();
+});
 let lastState = null;
 let stateReceivedAt = 0;
 let mouse = { x: innerWidth / 2, y: innerHeight / 2, down: false };
@@ -593,13 +634,15 @@ $('room-code').addEventListener('input', (e) => { e.target.value = e.target.valu
 async function enterGame(mode) {
   const solo = mode === 'solo';
   const siege = mode === 'siege';
-  const button = $(solo ? 'solo-button' : (siege ? 'start-siege-button' : 'join-button'));
-  const error = siege ? $('mode-select-error') : $('join-error');
-  const otherButton = $(solo ? 'join-button' : 'solo-button');
+  const blitz = mode === 'blitz';
+  const button = $(solo ? 'solo-button' : (siege ? 'start-siege-button' : (blitz ? 'start-blitz-button' : 'join-button')));
+  const error = siege || blitz ? $('mode-select-error') : $('join-error');
+  const otherButtons = ['join-button', 'solo-button', 'start-siege-button', 'start-blitz-button'].map(id => $(id)).filter(Boolean);
   error.textContent = '';
   button.disabled = true;
-  otherButton.disabled = true;
-  button.textContent = solo ? 'ЗАПУСК СОЛО-СЕКТОРА…' : (siege ? 'ПОДГОТОВКА ОСАДЫ…' : 'СВЯЗЬ С СЕКТОРОМ…');
+  otherButtons.forEach(item => { if (item !== button) item.disabled = true; });
+  const originalLabel = button.textContent;
+  button.textContent = solo ? 'ЗАПУСК СОЛО-СЕКТОРА…' : (siege ? 'ПОДГОТОВКА ОСАДЫ…' : (blitz ? 'ЗАПУСК БЛИЦА…' : 'СВЯЗЬ С СЕКТОРОМ…'));
   try {
     const result = await api('/api/join', {
       name: $('pilot-name').value.trim(),
@@ -609,20 +652,23 @@ async function enterGame(mode) {
       settings: balanceSettings,
       privateLobby: !solo && !$('room-code').value.trim() && $('private-lobby').checked
     });
-    if (siege && result.mode !== 'siege') {
-      throw new Error('Указанный код комнаты относится к другому режиму. Введите код «Осады Гелиоса».');
+    if (result.mode !== mode) {
+      const labels = { coop: 'Свободный сектор', solo: 'Одиночная игра', siege: 'Осада Гелиоса', blitz: 'Блиц: охота за головами' };
+      throw new Error(`Комната относится к режиму «${labels[result.mode] || result.mode}». Выберите соответствующий режим.`);
     }
     session = { room: result.room, player: result.playerId, name: result.playerName, mode: result.mode || mode, hull: result.hullId || selectedHull };
     $('room-code-display').textContent = solo ? 'SOLO' : result.room;
-    $('sector-name').textContent = siege ? 'ОСАДА ГЕЛИОСА' : (solo ? 'ОДИНОЧНЫЙ СЕКТОР' : 'СЕКТОР');
+    $('sector-name').textContent = blitz ? 'БЛИЦ · 04:00' : (siege ? 'ОСАДА ГЕЛИОСА' : (solo ? 'ОДИНОЧНЫЙ СЕКТОР' : 'СЕКТОР'));
     $('hud-name').textContent = result.playerName;
     $('copy-room').classList.toggle('hidden', solo);
-    $('game-screen').classList.toggle('solo-mode', solo);
-    $('game-screen').classList.toggle('siege-mode', siege);
-    $('crew-label').textContent = solo ? 'ПИЛОТ' : (siege ? 'ОБОРОНА' : 'ЭКИПАЖ');
+    gameScreen.classList.toggle('solo-mode', solo);
+    gameScreen.classList.toggle('siege-mode', siege);
+    gameScreen.classList.toggle('blitz-mode', blitz);
+    $('crew-label').textContent = blitz ? 'РЕЙТИНГ' : (solo ? 'ПИЛОТ' : (siege ? 'ОБОРОНА' : 'ЭКИПАЖ'));
     joinScreen.classList.add('hidden');
     stopMenuMusic();
     gameScreen.classList.remove('hidden');
+    startBattleMusic();
     state = null;
     lastState = null;
     previousEntityCache.clear();
@@ -635,7 +681,7 @@ async function enterGame(mode) {
     await connectRealtime();
     renderChat(state?.chat || []);
     renderHud();
-    showToast(siege ? 'Осада Гелиоса началась. Защитите базу!' : (solo ? 'Одиночный сектор открыт. Удачной охоты!' : `Вы вошли в сектор ${session.room}.`));
+    if (!blitz) showToast(siege ? 'Осада Гелиоса началась. Защитите базу!' : (solo ? 'Одиночный сектор открыт. Удачной охоты!' : `Вы вошли в сектор ${session.room}.`));
     lastFrameAt = 0;
     nextRenderAt = 0;
     fpsWindowAt = performance.now();
@@ -646,17 +692,20 @@ async function enterGame(mode) {
     state = null;
     lastState = null;
     gameScreen.classList.add('hidden');
-    gameScreen.classList.remove('solo-mode', 'siege-mode');
+    gameScreen.classList.remove('solo-mode', 'siege-mode', 'blitz-mode');
+    stopBattleMusic();
     joinScreen.classList.remove('hidden');
     startMenuMusic();
     $('copy-room').classList.remove('hidden');
     error.textContent = err.message;
   } finally {
+    otherButtons.forEach(item => { item.disabled = false; });
     button.disabled = false;
-    otherButton.disabled = false;
+    button.textContent = originalLabel;
     $('solo-button').innerHTML = 'Начать одиночную игру <span>↗</span>';
     $('join-button').textContent = 'Создать / подключиться <span>↗</span>';
     if (siege) $('start-siege-button').textContent = 'Принять';
+    if (blitz) $('start-blitz-button').textContent = 'НАЧАТЬ БЛИЦ ↗';
   }
 }
 
@@ -676,6 +725,10 @@ $('start-siege-button').addEventListener('click', async () => {
   await enterGame('siege');
   if (session?.mode === 'siege') modeSelectModal.classList.add('hidden');
 });
+$('start-blitz-button').addEventListener('click', async () => {
+  await enterGame('blitz');
+  if (session?.mode === 'blitz') modeSelectModal.classList.add('hidden');
+});
 const lobbiesModal = $('lobbies-modal');
 async function refreshLobbies() {
   const list = $('lobbies-list');
@@ -689,9 +742,9 @@ async function refreshLobbies() {
     count.textContent = `ДОСТУПНО: ${lobbies.length}`;
     if (!lobbies.length) { list.innerHTML = '<p class="lobbies-empty">Сейчас нет открытых комнат. Создай собственный сектор!</p>'; return; }
     list.innerHTML = lobbies.map(room => {
-      const modeLabel = room.mode === 'siege' ? 'ОСАДА ГЕЛИОСА' : 'СВОБОДНЫЙ СЕКТОР';
+      const modeLabel = room.mode === 'siege' ? 'ОСАДА ГЕЛИОСА' : (room.mode === 'blitz' ? 'БЛИЦ · 4 МИНУТЫ' : 'СВОБОДНЫЙ СЕКТОР');
       const status = room.started ? 'В ИГРЕ' : 'ОЖИДАЕТ ПИЛОТОВ';
-      const wave = room.mode === 'siege' ? `<small>ВОЛНА ${room.wave}/15</small>` : '';
+      const wave = room.mode === 'siege' ? `<small>ВОЛНА ${room.wave}/15</small>` : (room.mode === 'blitz' ? `<small>ОСТАЛОСЬ ${Math.ceil((room.remainingMs || 0) / 60000)} МИН.</small>` : '');
       return `<article class="lobby-row"><div class="lobby-row-main"><b>${room.code}</b><span>${modeLabel}</span><small>${room.players}/${room.maxPlayers} ПИЛОТОВ · ${status}</small>${wave}</div><button type="button" class="primary-button lobby-join" data-room="${room.code}" data-mode="${room.mode}">ПОДКЛЮЧИТЬСЯ ↗</button></article>`;
     }).join('');
   } catch (error) {
@@ -718,16 +771,20 @@ $('copy-room').addEventListener('click', async () => {
   catch { showToast(`Код комнаты: ${session.room}`); }
 });
 
-$('leave-button').addEventListener('click', () => {
+function leaveCurrentGame() {
   intentionalDisconnect = true;
   sendRealtime({ type: 'leave' });
   if (realtimeSocket) { realtimeSocket.close(1000, 'Player left'); realtimeSocket = null; }
   session = null; state = null; lastState = null; previousEntityCache.clear(); keys = Object.create(null);
-  gameScreen.classList.add('hidden'); gameScreen.classList.remove('solo-mode', 'siege-mode');
+  gameScreen.classList.add('hidden'); gameScreen.classList.remove('solo-mode', 'siege-mode', 'blitz-mode');
+  $('blitz-result').classList.add('hidden');
   $('copy-room').classList.remove('hidden');
   joinScreen.classList.remove('hidden');
+  stopBattleMusic();
   startMenuMusic();
-});
+}
+$('leave-button').addEventListener('click', leaveCurrentGame);
+$('blitz-return').addEventListener('click', leaveCurrentGame);
 
 $('chat-form').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -1107,7 +1164,7 @@ function renderHud() {
   $('ship-level').textContent = ship.className.toUpperCase();
   $('hull-bonus').textContent = `БОНУС: ${ship.bonus.toUpperCase()}`;
   $('hull-bonus').title = `${ship.skillName}: ${ship.skillDescription}`;
-  $('player-count').textContent = session.mode === 'solo' ? 'ОДИНОЧНЫЙ РЕЖИМ' : `${state.playerCount} / 8 ПИЛОТОВ`;
+  $('player-count').textContent = session.mode === 'solo' ? 'ОДИНОЧНЫЙ РЕЖИМ' : (session.mode === 'blitz' ? `БЛИЦ · ${state.playerCount}/8` : `${state.playerCount} / 8 ПИЛОТОВ`);
   $('crew-total').textContent = String(state.playerCount).padStart(2, '0');
   const siege = state.siege;
   const siegePanel = $('siege-status');
@@ -1131,14 +1188,31 @@ function renderHud() {
     $('siege-boss-value').textContent = `${Math.ceil(siege.bossHp)} / ${siege.bossMaxHp}`;
     $('siege-boss-fill').style.width = `${Math.max(0, siege.bossHp / Math.max(1, siege.bossMaxHp) * 100)}%`;
   }
+  const blitz = state.blitz;
+  const blitzPanel = $('blitz-status');
+  blitzPanel.classList.toggle('hidden', !blitz || Boolean(blitz.outcome));
+  if (blitz) {
+    const seconds = Math.max(0, Math.ceil((Number(blitz.remainingMs) || 0) / 1000));
+    $('blitz-time-value').textContent = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+    $('blitz-wave-value').textContent = `ВОЛНА ${blitz.wave || 1} · ВАШИ УБИЙСТВА: ${me.kills}`;
+    const ranking = [...state.players].sort((a, b) => (b.kills - a.kills) || (b.score - a.score)).slice(0, 4);
+    $('blitz-leaderboard').innerHTML = ranking.map((pilot, index) => `<span>${index + 1}. ${escapeHtml(pilot.name)} · ${pilot.kills}</span>`).join('');
+  }
+  const resultOverlay = $('blitz-result');
+  resultOverlay.classList.toggle('hidden', !blitz?.outcome);
+  if (blitz?.outcome) {
+    $('blitz-result-winner').textContent = `Победитель: ${blitz.winnerName || 'не определён'}`;
+    const ranking = [...state.players].sort((a, b) => (b.kills - a.kills) || (b.score - a.score));
+    $('blitz-result-table').innerHTML = ranking.map((pilot, index) => `<div class="blitz-result-row${index === 0 ? ' winner' : ''}"><b>${index + 1}</b><span>${escapeHtml(pilot.name)}</span><strong>${pilot.kills} фрагов</strong><small>${Math.round(pilot.score)} очков</small></div>`).join('');
+  }
   // The old wave-tag HUD badge was removed in the menu/HUD redesign.
   // Do not dereference it here: the live wave remains available in server state.
   const dockedStation = me.hp > 0 ? state.stations.find(s => Math.hypot(s.x - me.x, s.y - me.y) <= (s.base ? 270 : 170)) : null;
   const safe = Boolean(state.safeZone && Math.hypot(state.safeZone.x - me.x, state.safeZone.y - me.y) <= state.safeZone.radius);
   $('station-panel').classList.toggle('hidden', !dockedStation);
-  $('safe-zone-status').textContent = state.siege ? 'ОСАДА ГЕЛИОСА · ЗАЩИТИТЕ БАЗУ' : (safe ? 'ЗАЩИТА БАЗЫ АКТИВНА · ОРУЖИЕ ОТКЛЮЧЕНО' : 'ВНЕ СЕЙФ-ЗОНЫ · ОПАСНОСТЬ');
-  $('safe-zone-status').classList.toggle('outside', !safe && !state.siege);
-  $('ship-state').textContent = me.hp <= 0 ? 'ПОВРЕЖДЁН' : state.siege ? 'ОСАДА' : safe ? 'СЕЙФ-ЗОНА' : dockedStation ? 'У СТАНЦИИ' : 'В ПОЛЁТЕ';
+  $('safe-zone-status').textContent = state.siege ? 'ОСАДА ГЕЛИОСА · ЗАЩИТИТЕ БАЗУ' : (state.blitz ? 'БЛИЦ · УНИЧТОЖАЙТЕ ПИРАТОВ' : (safe ? 'ЗАЩИТА БАЗЫ АКТИВНА · ОРУЖИЕ ОТКЛЮЧЕНО' : 'ВНЕ СЕЙФ-ЗОНЫ · ОПАСНОСТЬ'));
+  $('safe-zone-status').classList.toggle('outside', !safe && !state.siege && !state.blitz);
+  $('ship-state').textContent = me.hp <= 0 ? 'ПОВРЕЖДЁН' : state.siege ? 'ОСАДА' : state.blitz ? 'БЛИЦ' : safe ? 'СЕЙФ-ЗОНА' : dockedStation ? 'У СТАНЦИИ' : 'В ПОЛЁТЕ';
   updateShipChangePanel(me, dockedStation);
   if (dockedStation) $('station-title').textContent = dockedStation.name;
   $('station-title').textContent = dockedStation?.base ? 'БАЗА ГЕЛИОС' : (dockedStation?.name || 'СТАНЦИЯ');
@@ -2035,27 +2109,51 @@ function frame(now) {
 // WoW-style Edit Mode for the game HUD. Layouts are local and separated by
 // desktop/tablet/mobile profile; no gameplay or server state is changed.
 const UI_EDITOR_CATEGORIES = [
-  ['hud', 'ОСНОВНОЙ HUD', 'Постоянные панели состояния, карты и станции.'],
+  ['menu', 'ГЛАВНОЕ МЕНЮ', 'Шапка, навигация, витрина корабля и окно идентификации.'],
+  ['windows', 'ОКНА И ДИАЛОГИ', 'Настройки комнаты, ангар, выбор корабля, режимы, лобби и управление.'],
+  ['hud', 'ОСНОВНОЙ HUD', 'Постоянные панели состояния, карты, станции и смены корабля.'],
   ['controls', 'УПРАВЛЕНИЕ', 'Подсказки клавиш и сенсорные элементы управления.'],
   ['chat', 'ЧАТ', 'Сообщения пилотов и поле отправки сообщений.'],
-  ['notifications', 'УВЕДОМЛЕНИЯ', 'Продажа руды и системные сообщения на телефоне.']
+  ['notifications', 'УВЕДОМЛЕНИЯ', 'Продажа руды и системные сообщения.'],
+  ['overlays', 'ИГРОВЫЕ ЭКРАНЫ', 'Окна уничтожения, результаты блица и режимные таймеры.']
 ];
 const UI_EDITOR_ITEMS = [
-  ['topbar', 'Верхняя панель', 'hud', 'Сектор, режим игры, число пилотов и быстрые действия.'],
+  ['menu-header', 'Шапка главного меню', 'menu', 'Название игры и статус сервера.'],
+  ['menu-version', 'Индикатор версии', 'menu', 'Версия и технические метки в шапке.'],
+  ['menu-control-guide', 'Подсказка управления в меню', 'menu', 'Блок быстрых подсказок в боковой навигации.'],
+  ['menu-nav', 'Навигация главного меню', 'menu', 'Кнопки разделов и переходов.'],
+  ['menu-stage', 'Витрина корабля', 'menu', 'Центральная зона с изображением выбранного корабля.'],
+  ['identity-panel', 'Окно идентификации', 'menu', 'Позывной, код комнаты и запуск игры.'],
+  ['menu-hangar', 'Ангар главного меню', 'menu', 'Вся панель ангара, включая заголовок и карточки.'],
+  ['menu-hangar-grid', 'Карточки выбора корабля', 'menu', 'Сетка карточек корпусов внутри ангара.'],
+  ['menu-music-control', 'Музыка и громкость', 'menu', 'Кнопка музыки и ползунок громкости.'],
+  ['menu-footer', 'Нижняя панель меню', 'menu', 'Служебная строка внизу главного меню.'],
+  ['lobbies-window', 'Окно списка лобби', 'windows', 'Список открытых комнат и подключение.'],
+  ['ship-select-window', 'Окно выбора корабля в меню', 'windows', 'Карточки пяти кораблей до входа в игру.'],
+  ['ship-select-cards', 'Сетка кораблей в ангаре', 'windows', 'Размер и положение списка корпусов.'],
+  ['mode-select-window', 'Окно режимов игры', 'windows', 'Осада Гелиоса и четырёхминутный блиц.'],
+  ['menu-mode-options', 'Карточки режимов', 'windows', 'Область с описаниями и выбором игровых сценариев.'],
+  ['room-settings-window', 'Окно настроек комнаты', 'windows', 'Настройки сложности и наград сектора.'],
+  ['controls-settings-window', 'Окно настройки управления', 'windows', 'Назначение клавиш и настройки стрельбы.'],
+  ['ship-change-picker', 'Окно смены корпуса на станции', 'windows', 'Выбор корпуса, бонусы, цена в кредитах и подтверждение.'],
+  ['topbar', 'Верхняя панель игры', 'hud', 'Сектор, режим игры, число пилотов и быстрые действия.'],
   ['player', 'Состояние корабля', 'hud', 'Позывной, корпус, щиты, прочность, энергия и ресурсы.'],
   ['radar', 'Радар и экипаж', 'hud', 'Карта ближайших объектов и список пилотов команды.'],
-  ['ship-change', 'Смена корабля', 'hud', 'Панель переоснащения у станции: стоимость в руде, выбор корпуса и сброс улучшений.'],
-  ['hangar-button', 'Кнопка ангара', 'hud', 'Мобильная кнопка открытия окна смены корабля в верхней панели.'],
+  ['ship-change', 'Смена корабля', 'hud', 'Цена смены корпуса в кредитах; улучшения сбрасываются.'],
+  ['hangar-button', 'Кнопка ангара', 'hud', 'Мобильная кнопка открытия окна смены корабля.'],
   ['station', 'Покупка улучшений', 'hud', 'Окно станции с покупкой улучшений корабля.'],
   ['siege', 'Статус осады', 'hud', 'Текущая волна, состояние базы и прогресс обороны Гелиоса.'],
-  ['controls-hint', 'Подсказка управления', 'controls', 'Краткая шпаргалка по клавишам и действиям на текущем устройстве.'],
+  ['blitz-status', 'Таймер и рейтинг блица', 'overlays', 'Оставшееся время, текущая волна и рейтинг пилотов.'],
+  ['death-overlay', 'Окно уничтожения корабля', 'overlays', 'Сообщение о гибели и восстановлении корабля.'],
+  ['blitz-result', 'Результаты блица', 'overlays', 'Победитель и таблица результатов матча.'],
+  ['controls-hint', 'Подсказка управления', 'controls', 'Краткая шпаргалка по клавишам и действиям на устройстве.'],
   ['touch-move', 'Стик движения', 'controls', 'Сенсорный виртуальный стик для перемещения корабля.'],
   ['touch-aim', 'Стик прицела', 'controls', 'Сенсорный стик для поворота и наведения орудий.'],
   ['touch-fire', 'Кнопка огня', 'controls', 'Сенсорная кнопка стрельбы.'],
   ['touch-stop', 'Кнопка остановки', 'controls', 'Сенсорная кнопка экстренного торможения.'],
   ['chat', 'Чат экипажа', 'chat', 'Лента сообщений и поле отправки сообщения другим пилотам.'],
-  ['toast', 'Всплывающие уведомления', 'notifications', 'Короткие сообщения об игровых событиях и результатах действий.'],
-  ['action-notice', 'Системное уведомление', 'notifications', 'Системные ошибки и сообщения, возвращённые на телефон.']
+  ['toast', 'Всплывающие уведомления', 'notifications', 'Количество проданной руды и полученные кредиты.'],
+  ['action-notice', 'Системное уведомление', 'notifications', 'Ошибки, отказы и системные сообщения сервера.']
 ];
 const UI_LAYOUT_KEY = 'predel-ui-layout-v1';
 const UI_MOBILE_PLAYER_ANCHOR_MIGRATION_KEY = 'predel-mobile-player-anchor-0.5.27';
@@ -2068,6 +2166,8 @@ let uiProfileOverride = null;
 let selectedUiFrameId = null;
 let uiDragState = null;
 let uiPanelDragState = null;
+let uiEditorScene = 'menu';
+let uiEditorPreviewModal = null;
 
 function getUiProfile() {
   if (['desktop', 'tablet', 'mobile'].includes(uiProfileOverride)) return uiProfileOverride;
@@ -2129,6 +2229,10 @@ function saveUiLayout() {
 function frameContainer(element) {
   if (element.parentElement?.classList.contains('touch-controls')) return element.parentElement;
   if (element.id === 'ship-change-mobile-open') return element.closest('.top-bar') || gameScreen;
+  const modal = element.closest('.settings-modal');
+  if (modal) return modal;
+  const menuShell = element.closest('.menu-shell');
+  if (menuShell) return menuShell;
   return gameScreen;
 }
 function applyUiFontScale(element, factor) {
@@ -2177,8 +2281,11 @@ function applyAllUiLayout() {
   if (activeUiProfile !== nextProfile) activeUiProfile = nextProfile;
   const config = uiProfileConfig(activeUiProfile);
   for (const [id] of UI_EDITOR_ITEMS) applyUiElementConfig(id);
-  gameScreen.style.setProperty('--ui-grid-size', `${Math.max(12, Math.min(64, config.gridSize || 24))}px`);
-  gameScreen.classList.toggle('ui-grid-visible', uiEditMode && config.grid);
+  const gridSize = `${Math.max(12, Math.min(64, config.gridSize || 24))}px`;
+  gameScreen.style.setProperty('--ui-grid-size', gridSize);
+  joinScreen.style.setProperty('--ui-grid-size', gridSize);
+  gameScreen.classList.toggle('ui-grid-visible', uiEditMode && uiEditorScene === 'game' && config.grid);
+  joinScreen.classList.toggle('ui-grid-visible', uiEditMode && uiEditorScene === 'menu' && config.grid);
 }
 function applyUiEditorPanelPosition() {
   const panel = $('ui-editor-panel');
@@ -2222,13 +2329,55 @@ function reapplySavedUiFont(id) {
   const factor = uiProfileConfig().elements[id]?.fontScale || 1;
   applyUiFontScale(element, factor);
 }
+function hideUiEditorPreviewModal() {
+  if (!uiEditorPreviewModal) return;
+  uiEditorPreviewModal.classList.add('hidden');
+  uiEditorPreviewModal.classList.remove('ui-editor-preview-open');
+  uiEditorPreviewModal = null;
+}
+function switchUiEditorScene(scene) {
+  const next = scene === 'game' ? 'game' : 'menu';
+  const menuIsShown = !joinScreen.classList.contains('hidden');
+  if (uiEditorScene === next && menuIsShown === (next === 'menu')) return;
+  uiEditorScene = next;
+  if (next === 'menu') {
+    joinScreen.classList.remove('hidden', 'ui-editor-final-preview');
+    joinScreen.classList.add('ui-edit-mode');
+    gameScreen.classList.remove('ui-editor-final-preview');
+    gameScreen.classList.add('ui-editor-menu-overlay');
+    gameScreen.classList.remove('hidden');
+    hideUiEditorPreviewModal();
+  } else {
+    hideUiEditorPreviewModal();
+    joinScreen.classList.add('hidden');
+    joinScreen.classList.remove('ui-edit-mode', 'ui-grid-visible', 'ui-editor-final-preview');
+    gameScreen.classList.remove('ui-editor-menu-overlay', 'ui-editor-final-preview', 'hidden');
+    gameScreen.classList.add('ui-edit-mode');
+  }
+  $('ui-editor-scene').value = next;
+  const config = uiProfileConfig();
+  gameScreen.classList.toggle('ui-grid-visible', uiEditMode && next === 'game' && Boolean(config.grid));
+  joinScreen.classList.toggle('ui-grid-visible', uiEditMode && next === 'menu' && Boolean(config.grid));
+}
 function selectUiFrame(id) {
   const element = uiElement(id);
   if (!element) return;
+  const menuElement = Boolean(element.closest('#join-screen'));
+  switchUiEditorScene(menuElement ? 'menu' : 'game');
+  const modal = element.closest('.settings-modal');
+  if (modal && modal.classList.contains('hidden')) {
+    hideUiEditorPreviewModal();
+    modal.classList.remove('hidden');
+    modal.classList.add('ui-editor-preview-open');
+    uiEditorPreviewModal = modal;
+  } else if (!modal) hideUiEditorPreviewModal();
   if (selectedUiFrameId) uiElement(selectedUiFrameId)?.classList.remove('ui-edit-selected');
   selectedUiFrameId = id;
   ensureUiFramePosition(id);
   element.classList.add('ui-edit-selected');
+  if (element.closest('.menu-ship-selector') || element.closest('.settings-modal')) {
+    element.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  }
   const config = uiProfileConfig().elements[id] || {};
   $('ui-editor-selected-name').textContent = element.dataset.uiLabel || id;
   const item = UI_EDITOR_ITEMS.find(([itemId]) => itemId === id);
@@ -2359,18 +2508,22 @@ function createUiEditorPreviewState() {
     room: 'PREVIEW', mode: 'siege', maxPlayers: 8, world: { width: 3200, height: 2400 }, serverTime: Date.now(),
     wave: 7, settings: { mobDamage: 0, mobHp: 0, reward: 0 }, safeZone: null,
     players: [player], me: { id: player.id, docked: true, notice: '', noticeSeq: 0 }, enemies, asteroids, bullets: [], stations, playerCount: 1,
-    siege: { wave: 7, totalWaves: 15, phase: 'wave', spawnRemaining: 3, spawnTotal: 12, baseHp: 2470, baseMaxHp: 3200, bossHp: 0, bossMaxHp: 0, outcome: null }
+    siege: { wave: 7, totalWaves: 15, phase: 'wave', spawnRemaining: 3, spawnTotal: 12, baseHp: 2470, baseMaxHp: 3200, bossHp: 0, bossMaxHp: 0, outcome: null },
+    blitz: { startedAt: Date.now() - 65000, endAt: Date.now() + 175000, remainingMs: 175000, durationMs: 240000, wave: 2, outcome: null, winnerName: null }
   };
 }
 function beginUiEditorPreview() {
   if (!session) {
     stopMenuMusic();
+    stopBattleMusic();
     uiEditorPreview = true;
     session = { room: 'PREVIEW', player: 'ui-preview-pilot', name: 'Пилот', mode: 'siege', hull: selectedHull };
     state = createUiEditorPreviewState();
-    joinScreen.classList.add('hidden');
+    uiEditorScene = 'menu';
+    joinScreen.classList.remove('hidden');
+    joinScreen.classList.add('ui-edit-mode');
     gameScreen.classList.remove('hidden');
-    gameScreen.classList.add('ui-editor-preview');
+    gameScreen.classList.add('ui-editor-preview', 'ui-editor-menu-overlay', 'ui-edit-mode');
     renderHud();
     // Both notification types are rendered as ordinary in-game examples so
     // they can be selected directly on the HUD without using the category list.
@@ -2400,9 +2553,11 @@ function openInterfaceEditor() {
   $('ui-editor-restore').classList.add('hidden');
   $('ui-editor-preview-toggle').setAttribute('aria-expanded', 'true');
   gameScreen.classList.add('ui-edit-mode');
+  joinScreen.classList.add('ui-edit-mode');
   $('ui-editor-panel').classList.remove('hidden');
   const config = uiProfileConfig();
   $('ui-editor-profile').value = activeUiProfile;
+  $('ui-editor-scene').value = uiEditorScene;
   $('ui-editor-grid').checked = config.grid;
   $('ui-editor-snap').checked = config.snap;
   renderUiEditorElements();
@@ -2416,7 +2571,9 @@ function hideUiEditorPanelForPreview() {
   uiPanelDragState = null;
   uiDragState = null;
   gameScreen.classList.add('ui-editor-final-preview');
+  joinScreen.classList.toggle('ui-editor-final-preview', uiEditorScene === 'menu');
   gameScreen.classList.remove('ui-grid-visible');
+  joinScreen.classList.remove('ui-grid-visible');
   $('ui-editor-panel').classList.add('hidden');
   $('ui-editor-restore').classList.remove('hidden');
   $('ui-editor-preview-toggle').setAttribute('aria-expanded', 'false');
@@ -2425,15 +2582,18 @@ function restoreUiEditorPanel() {
   if (!uiEditMode || !uiEditorPanelHidden) return;
   uiEditorPanelHidden = false;
   gameScreen.classList.remove('ui-editor-final-preview');
+  joinScreen.classList.remove('ui-editor-final-preview');
   $('ui-editor-panel').classList.remove('hidden');
   $('ui-editor-restore').classList.add('hidden');
   $('ui-editor-preview-toggle').setAttribute('aria-expanded', 'true');
   const config = uiProfileConfig();
-  gameScreen.classList.toggle('ui-grid-visible', Boolean(config.grid));
+  gameScreen.classList.toggle('ui-grid-visible', uiEditorScene === 'game' && Boolean(config.grid));
+  joinScreen.classList.toggle('ui-grid-visible', uiEditorScene === 'menu' && Boolean(config.grid));
   renderUiEditorElements();
   applyUiEditorPanelPosition();
 }
 function closeInterfaceEditor() {
+  hideUiEditorPreviewModal();
   uiEditMode = false;
   uiEditorPanelHidden = false;
   $('ui-editor-restore').classList.add('hidden');
@@ -2441,7 +2601,8 @@ function closeInterfaceEditor() {
   uiProfileOverride = null;
   activeUiProfile = getUiProfile();
   applyAllUiLayout();
-  gameScreen.classList.remove('ui-edit-mode', 'ui-grid-visible');
+  gameScreen.classList.remove('ui-edit-mode', 'ui-grid-visible', 'ui-editor-menu-overlay');
+  joinScreen.classList.remove('ui-edit-mode', 'ui-grid-visible', 'ui-editor-final-preview');
   $('ui-editor-panel').classList.add('hidden');
   $('action-notice').classList.remove('show', 'ui-editor-sample');
   $('action-notice').removeAttribute('aria-label');
@@ -2458,7 +2619,7 @@ function closeInterfaceEditor() {
     uiEditorPreview = false;
     session = null; state = null; lastState = null;
     gameScreen.classList.add('hidden');
-    gameScreen.classList.remove('ui-editor-preview', 'ui-edit-mode');
+    gameScreen.classList.remove('ui-editor-preview', 'ui-edit-mode', 'ui-editor-menu-overlay');
     joinScreen.classList.remove('hidden');
     startMenuMusic();
   }
@@ -2519,6 +2680,7 @@ function clampUiPosition(element, config, xPx, yPx, containerRect) {
     for (const [otherId] of UI_EDITOR_ITEMS) {
       if (otherId === element.dataset.uiEditable) continue;
       const other = uiElement(otherId);
+      if (other && frameContainer(other) !== frameContainer(element)) continue;
       if (!other || other.classList.contains('hidden') || other.classList.contains('ui-user-hidden')) continue;
       const otherRect = other.getBoundingClientRect();
       const candidatesX = [otherRect.left - containerRect.left, otherRect.right - containerRect.left, otherRect.left - containerRect.left - rect.width, otherRect.right - containerRect.left - rect.width];
@@ -2645,9 +2807,24 @@ $('ui-editor-profile').addEventListener('change', () => {
   const profileName = nextProfile === 'mobile' ? 'телефон' : nextProfile === 'tablet' ? 'планшет' : 'ПК';
   $('ui-editor-status').textContent = `Редактируется профиль: ${profileName}. Изменения сохраняются отдельно.`;
 });
+$('ui-editor-scene').addEventListener('change', () => {
+  switchUiEditorScene($('ui-editor-scene').value);
+  if (selectedUiFrameId) {
+    const selected = uiElement(selectedUiFrameId);
+    if (!selected?.closest(uiEditorScene === 'menu' ? '#join-screen' : '#game-screen')) {
+      selected?.classList.remove('ui-edit-selected');
+      selectedUiFrameId = null;
+      $('ui-editor-selected-name').textContent = 'Выбери панель на экране';
+      for (const id of ['ui-editor-scale', 'ui-editor-font', 'ui-editor-opacity', 'ui-editor-layer', 'ui-editor-x', 'ui-editor-y', 'ui-editor-reset-element']) $(id).disabled = true;
+    }
+  }
+  renderUiEditorElements();
+  $('ui-editor-status').textContent = uiEditorScene === 'menu' ? 'Предпросмотр: главное меню и окна.' : 'Предпросмотр: игровой HUD.';
+});
 $('ui-editor-grid').addEventListener('change', () => {
   uiProfileConfig().grid = $('ui-editor-grid').checked;
-  gameScreen.classList.toggle('ui-grid-visible', uiEditMode && uiProfileConfig().grid);
+  gameScreen.classList.toggle('ui-grid-visible', uiEditMode && uiEditorScene === 'game' && uiProfileConfig().grid);
+  joinScreen.classList.toggle('ui-grid-visible', uiEditMode && uiEditorScene === 'menu' && uiProfileConfig().grid);
   saveUiLayout();
 });
 $('ui-editor-snap').addEventListener('change', () => {
@@ -2701,7 +2878,7 @@ document.querySelectorAll('[data-ui-nudge]').forEach(button => button.addEventLi
   const [dx, dy] = button.dataset.uiNudge.split(',').map(Number);
   nudgeSelectedUiByPixels(dx, dy);
 }));
-gameScreen.addEventListener('pointerdown', handleUiEditorPointerDown, true);
+document.addEventListener('pointerdown', handleUiEditorPointerDown, true);
 document.addEventListener('pointermove', handleUiEditorPointerMove, true);
 document.addEventListener('pointerup', finishUiEditorDrag, true);
 document.addEventListener('pointercancel', finishUiEditorDrag, true);

@@ -1,0 +1,14 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const html = fs.readFileSync(require.resolve('../index.html'), 'utf8');
+const css = fs.readFileSync(require.resolve('../style.css'), 'utf8');
+const form = html.match(/<form id="join-form"[\s\S]*?<\/form>/)?.[0] || '';
+assert.ok(form, 'phone identification form exists');
+assert.match(css, /\.menu-pilot-panel \{ min-width:275px/, 'identity panel restores the previous 275px mobile width');
+assert.match(css, /#join-form \{ display:flex; flex-direction:column/, 'identity controls stack vertically on mobile');
+assert.match(css, /#pilot-name,#room-code \{[^}]*width:100%/s, 'name and room code fields use the full form width');
+assert.match(css, /#join-form \.menu-connect-button[\s\S]*?height:36px/s, 'connect action uses the same fixed mobile control height');
+assert.match(css, /#join-form \.menu-solo-secondary[\s\S]*?height:36px/s, 'solo action uses the same fixed mobile control height');
+assert.match(css, /#join-form \.menu-modes-button[\s\S]*?height:36px/s, 'mode action uses the same fixed mobile control height');
+console.log('PASS: phone identification uses restored width, vertical stacking and equal-sized fields/actions');

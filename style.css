@@ -1378,7 +1378,7 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
   /* Pixel editing relies on live geometry. Disable transition lag while editing. */
   transition:none !important;
 }
-.game-screen.ui-edit-mode [data-ui-editable] * { pointer-events:none !important; user-select:none !important; }
+.game-screen.ui-edit-mode [data-ui-editable] *:not([data-ui-editable]) { pointer-events:none !important; user-select:none !important; }
 .game-screen.ui-edit-mode [data-ui-editable].ui-edit-selected {
   outline:2px solid #ffd66f !important; outline-offset:4px;
   box-shadow:0 0 0 2px rgba(255,214,111,.15),0 0 22px rgba(255,214,111,.22) !important;
@@ -2213,4 +2213,222 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
   .game-screen .top-actions .fps-display,.game-screen .top-actions .ping-display,.game-screen .top-actions #player-count { display:none !important; }
   .game-screen .top-actions #leave-button { min-height:24px; padding:3px 6px; font-size:7px; }
   .game-screen .mobile-ship-change-open { min-height:24px; padding:3px 6px; font-size:7px; }
+}
+
+/* 0.5.34 — consistent form geometry and editable menu/window surfaces. */
+.settings-card :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+  box-sizing:border-box; width:100%; min-width:0; min-height:40px;
+}
+.settings-card .settings-actions,
+.settings-card .settings-card-actions,
+.ship-change-picker>footer {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-items:stretch;
+}
+.settings-card .settings-actions > button,
+.settings-card .settings-card-actions > button,
+.ship-change-picker>footer > button {
+  box-sizing:border-box; width:100%; min-width:0; min-height:40px; margin:0;
+}
+.settings-card .settings-card-header .settings-close,
+.settings-card .settings-close {
+  flex:0 0 32px; width:32px; min-width:32px; height:32px; min-height:32px; padding:0;
+}
+.menu-pilot-form > input,
+.menu-pilot-form > button,
+.menu-pilot-form > .menu-nav-button,
+.menu-pilot-form > .menu-connect-button {
+  box-sizing:border-box; width:100%; min-width:0; min-height:40px;
+}
+.menu-pilot-form > input { height:40px; }
+.menu-pilot-form > button { justify-content:center; }
+.menu-pilot-form .menu-connect-button { justify-content:space-between; }
+
+/* A more deliberate command-deck look without adding animated full-screen effects. */
+.menu-shell { isolation:isolate; }
+.menu-nav,.menu-pilot-panel,.menu-ship-selector {
+  border-color:rgba(112,202,238,.32);
+  background:linear-gradient(155deg,rgba(6,23,39,.94),rgba(3,12,23,.88));
+}
+.menu-nav-button { border:1px solid rgba(114,178,210,.17); transition:border-color .14s,background .14s,transform .14s; }
+.menu-nav-button:hover { border-color:rgba(113,222,255,.62); background:linear-gradient(100deg,rgba(21,83,115,.72),rgba(8,31,49,.78)); transform:translateX(2px); }
+.menu-nav-button:focus-visible,.menu-connect-button:focus-visible,.menu-music-toggle:focus-visible { outline:2px solid #8ce7ff; outline-offset:2px; }
+.menu-pilot-panel { border-top:2px solid rgba(104,218,255,.62); }
+.menu-pilot-form .menu-section-title { padding-bottom:7px; border-bottom:1px solid rgba(103,173,210,.19); }
+.menu-pilot-form input:not([type="checkbox"]) { border-radius:3px; box-shadow:inset 0 1px 5px rgba(0,0,0,.32); }
+.menu-pilot-form input:not([type="checkbox"]):focus { border-color:#70dfff; box-shadow:0 0 0 2px rgba(86,201,242,.12),inset 0 1px 5px rgba(0,0,0,.32); }
+.menu-connect-button,.primary-button,.secondary-button { border-radius:3px; letter-spacing:.035em; }
+.menu-ship-selector { box-shadow:0 10px 38px rgba(0,0,0,.34),inset 0 1px rgba(255,255,255,.045); }
+.ship-card { border-radius:3px; transition:border-color .15s,background .15s,transform .15s; }
+.ship-card:hover { border-color:rgba(112,220,255,.64); transform:translateY(-2px); }
+.settings-card { border-radius:4px; }
+.settings-card-header h2 { color:#e7f7ff; text-shadow:0 0 16px rgba(71,190,255,.13); }
+.mode-option { border-radius:4px; }
+.mode-option-blitz { border:1px solid rgba(93,220,255,.48); background:linear-gradient(115deg,rgba(6,47,67,.82),rgba(6,18,31,.96)); }
+.mode-option-blitz .mode-option-art { background:radial-gradient(circle,rgba(73,202,245,.25),rgba(9,24,39,.85)); }
+.mode-option-blitz .mode-option-art span { color:#9beaff; text-shadow:0 0 18px rgba(75,204,255,.75); }
+.mode-option-blitz .mode-option-kicker { color:#83e5ff; }
+.blitz-start-button { margin-top:10px; min-height:38px; width:100%; }
+
+/* Restore the 0.5.22-style full-width vertical identification form on phones. */
+@media (pointer:coarse) and (orientation:landscape) and (max-height:620px),
+       (hover:none) and (orientation:landscape) and (max-height:620px) {
+  .menu-shell { grid-template-columns:minmax(116px,.68fr) minmax(100px,.95fr) minmax(275px,1.4fr); }
+  .menu-pilot-panel { min-width:275px; padding:8px; overflow:hidden; }
+  #join-form { display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start; gap:4px; height:100%; min-height:0; overflow:hidden; }
+  #join-form .menu-section-title { display:flex; flex-direction:column; align-items:flex-start; flex:0 0 auto; margin:0 0 3px; }
+  #join-form .menu-section-title span { font-size:8px; }
+  #join-form .menu-section-title b { font-size:10px; }
+  #join-form > label:not(.private-lobby-option) { display:block; flex:0 0 auto; margin-top:2px; font-size:9px; line-height:1.15; }
+  #pilot-name,#room-code { width:100%; flex:0 0 32px; height:32px; min-height:32px; padding:0 8px; font-size:10px; }
+  #join-form .private-lobby-option { display:flex; flex:0 0 28px; min-height:28px; width:100%; align-items:center; }
+  #join-form .private-lobby-option small { display:none; }
+  #join-form .menu-connect-button,
+  #join-form .menu-solo-secondary,
+  #join-form .menu-modes-button { display:flex; flex:0 0 34px; width:100%; min-height:34px; height:34px; justify-content:space-between; padding:4px 8px; font-size:9px; }
+  #join-form .menu-lobbies-button,#join-form .menu-form-hint { display:none !important; }
+  #join-form #join-error { min-height:0; flex:0 0 auto; font-size:8px; line-height:1.2; }
+}
+
+/* Edit mode can switch between menu and gameplay scenes. The game layer only
+   carries the editor controls while menu panels underneath remain interactive. */
+.game-screen.ui-editor-menu-overlay {
+  z-index:300 !important; background:transparent !important; pointer-events:none !important;
+}
+.game-screen.ui-editor-menu-overlay > :not(#ui-editor-panel):not(#ui-editor-restore) {
+  display:none !important;
+}
+.game-screen.ui-editor-menu-overlay #ui-editor-panel,
+.game-screen.ui-editor-menu-overlay #ui-editor-restore { pointer-events:auto !important; }
+.join-screen.ui-edit-mode { touch-action:pan-x pan-y; }
+.join-screen.ui-edit-mode::after {
+  content:""; position:fixed; inset:0; z-index:50; pointer-events:none; opacity:0;
+  background-image:linear-gradient(rgba(99,194,255,.13) 1px,transparent 1px),linear-gradient(90deg,rgba(99,194,255,.13) 1px,transparent 1px);
+  background-size:var(--ui-grid-size,24px) var(--ui-grid-size,24px);
+}
+.join-screen.ui-edit-mode.ui-grid-visible::after { opacity:1; }
+.join-screen.ui-edit-mode [data-ui-editable] {
+  outline:1px dashed rgba(83,203,255,.92) !important; outline-offset:3px;
+  cursor:grab !important; touch-action:none; transition:none !important;
+}
+.join-screen.ui-edit-mode [data-ui-editable] *:not([data-ui-editable]) { pointer-events:none !important; user-select:none !important; }
+.join-screen.ui-edit-mode [data-ui-editable].ui-edit-selected {
+  outline:2px solid #ffd66f !important; outline-offset:4px;
+  box-shadow:0 0 0 2px rgba(255,214,111,.15),0 0 22px rgba(255,214,111,.22) !important; z-index:72 !important;
+}
+.join-screen.ui-edit-mode [data-ui-editable].ui-edit-dragging { cursor:grabbing !important; }
+.join-screen.ui-edit-mode .settings-modal.ui-editor-preview-open { display:grid !important; }
+.join-screen.ui-edit-mode .settings-modal.ui-editor-preview-open .settings-backdrop { pointer-events:none !important; }
+.join-screen.ui-edit-mode.ui-editor-final-preview::after { opacity:0 !important; }
+.join-screen.ui-editor-final-preview.ui-edit-mode [data-ui-editable] { outline:none !important; cursor:default !important; }
+.join-screen.ui-editor-final-preview.ui-edit-mode [data-ui-editable] * { pointer-events:auto !important; user-select:auto !important; }
+
+/* Make the hangar picker a first-class selectable window in the editor. */
+.game-screen.ui-edit-mode #ship-change-picker[data-ui-editable].hidden:not(.ui-user-hidden) { display:flex !important; }
+.game-screen.ui-edit-mode #death-overlay[data-ui-editable].hidden:not(.ui-user-hidden) { display:grid !important; }
+.game-screen.ui-edit-mode #blitz-result[data-ui-editable].hidden:not(.ui-user-hidden) { display:grid !important; }
+.game-screen.ui-edit-mode #blitz-status[data-ui-editable].hidden:not(.ui-user-hidden) { display:block !important; }
+
+/* Four-minute Blitz score HUD and result. */
+.blitz-status {
+  position:absolute; z-index:48; top:calc(58px + var(--safe-top)); left:50%; transform:translateX(-50%);
+  width:min(340px,calc(100vw - 24px)); padding:8px 12px; border:1px solid rgba(94,211,255,.5);
+  background:linear-gradient(135deg,rgba(4,26,43,.93),rgba(7,14,30,.9)); color:#dff7ff; box-shadow:0 8px 28px rgba(0,0,0,.36);
+}
+.blitz-status>div:first-child { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.blitz-status>div:first-child span { color:#92dff6; font:700 8px ui-monospace,monospace; letter-spacing:.1em; }
+.blitz-status>div:first-child b { color:#fff; font:800 21px ui-monospace,monospace; }
+.blitz-status>small { display:block; margin-top:3px; color:#b3c9d8; font:8px ui-monospace,monospace; }
+.blitz-leaderboard { display:flex; justify-content:center; gap:12px; margin-top:5px; font:8px ui-monospace,monospace; color:#d0e7f2; }
+.blitz-result { position:absolute; z-index:140; inset:0; display:grid; place-items:center; padding:18px; background:rgba(1,7,15,.78); backdrop-filter:blur(7px); }
+.blitz-result-card { width:min(440px,calc(100vw - 32px)); max-height:90%; overflow:auto; padding:22px; border:1px solid rgba(98,211,255,.64); background:linear-gradient(145deg,#0a2338,#07111f); box-shadow:0 20px 70px rgba(0,0,0,.7); color:#e2f5ff; }
+.blitz-result-card h2 { margin:5px 0 12px; font-size:22px; letter-spacing:.08em; }
+.blitz-result-card>p { color:#a9eaff; font-weight:700; }
+.blitz-result-table { display:grid; gap:5px; margin:14px 0; }
+.blitz-result-row { display:grid; grid-template-columns:26px minmax(0,1fr) 70px 70px; gap:8px; padding:8px; background:rgba(30,64,88,.55); font-size:11px; }
+.blitz-result-row.winner { border:1px solid rgba(255,213,110,.65); color:#ffe7a7; }
+.blitz-result-card #blitz-return { width:100%; min-height:42px; }
+@media (max-width:650px) {
+  .blitz-status { top:calc(38px + var(--safe-top)); width:min(260px,calc(100vw - 16px)); padding:5px 8px; }
+  .blitz-status>div:first-child b { font-size:15px; }
+  .blitz-result-card { padding:14px; }
+  .blitz-result-card h2 { font-size:17px; }
+}
+
+/* Hover-only music volume control; focus-within keeps it reachable on touch and keyboard. */
+.music-control-wrap { position:relative; display:inline-flex; align-items:center; z-index:90; }
+.menu-music-volume-popover {
+  position:absolute; top:calc(100% + 6px); right:0; z-index:100; width:168px; padding:10px;
+  border:1px solid rgba(104,207,244,.42); background:rgba(5,18,32,.97); box-shadow:0 12px 34px rgba(0,0,0,.5);
+  opacity:0; visibility:hidden; transform:translateY(-4px); pointer-events:none; transition:opacity .12s,transform .12s,visibility .12s;
+}
+.music-control-wrap:hover .menu-music-volume-popover,
+.music-control-wrap:focus-within .menu-music-volume-popover {
+  opacity:1; visibility:visible; transform:translateY(0); pointer-events:auto;
+}
+.menu-music-volume-popover label { display:flex; justify-content:space-between; gap:10px; margin-bottom:8px; color:#9dd7ec; font:700 8px ui-monospace,monospace; }
+.menu-music-volume-popover output { color:#ecfaff; }
+.menu-music-volume-popover input { display:block; width:100%; margin:0; accent-color:#72ddff; cursor:pointer; }
+
+
+/* 0.5.34 editor completeness: responsive-hidden panels and nested edit targets. */
+.game-screen.ui-edit-mode [data-ui-editable] *:not([data-ui-editable]),
+.join-screen.ui-edit-mode [data-ui-editable] *:not([data-ui-editable]) {
+  pointer-events:none !important;
+  user-select:none !important;
+}
+.game-screen.ui-edit-mode [data-ui-editable],
+.join-screen.ui-edit-mode [data-ui-editable] { pointer-events:auto !important; }
+.join-screen.ui-edit-mode .menu-ship-selector,
+.join-screen.ui-edit-mode .menu-footer {
+  display:flex !important;
+  visibility:visible !important;
+  opacity:1 !important;
+}
+.join-screen.ui-edit-mode .menu-ship-selector { min-height:130px; max-height:220px; overflow:auto; }
+.join-screen.ui-edit-mode .menu-ship-selector .ship-cards { display:flex !important; }
+.join-screen.ui-edit-mode .menu-ship-selector [data-ui-editable] { pointer-events:auto !important; }
+.join-screen.ui-edit-mode .menu-version-pill,
+.join-screen.ui-edit-mode .menu-control-guide { display:block !important; visibility:visible !important; }
+
+/* Uniform control sizing across every game form and modal. */
+:where(.menu-pilot-panel,.settings-card,.ship-change-picker,.ui-editor-panel,.lobbies-toolbar,.chat-box)
+  :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea) {
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  min-height:40px;
+  border-radius:3px;
+}
+:where(.settings-card,.ship-change-picker) :is(.settings-actions,.settings-card-actions) {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:stretch;
+  gap:8px;
+}
+:where(.settings-card,.ship-change-picker) :is(.settings-actions,.settings-card-actions) > button {
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  min-height:40px;
+  height:40px;
+  margin:0;
+}
+:where(.settings-card,.ship-change-picker) button:not(.settings-close):not([data-icon-only]) {
+  box-sizing:border-box;
+}
+.menu-pilot-panel .menu-pilot-form > :is(input:not([type="checkbox"]),button) {
+  width:100%;
+  min-width:0;
+  min-height:40px;
+  height:40px;
+  box-sizing:border-box;
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:620px),
+       (hover:none) and (orientation:landscape) and (max-height:620px) {
+  .menu-pilot-panel { min-width:275px; }
+  #join-form { gap:3px; }
+  #pilot-name,#room-code { height:36px; min-height:36px; flex-basis:36px; }
+  #join-form .menu-connect-button,
+  #join-form .menu-solo-secondary,
+  #join-form .menu-modes-button { flex-basis:36px; height:36px; min-height:36px; }
 }
