@@ -1,0 +1,24 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const js = fs.readFileSync(path.join(root, 'game.js'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
+
+const modal = html.match(/<div id="mode-select-modal"[\s\S]*?<\/div>\s*<div id="settings-modal"/)?.[0];
+assert.ok(modal, 'mode selection modal must exist');
+assert.match(modal, /class="mode-select-scroll"/, 'mode description must live in its own scroll region');
+assert.match(modal, /id="close-mode-select-footer"[^>]*>Выйти/, 'mode modal must have a visible Exit button');
+assert.match(modal, /id="start-siege-button"[^>]*>Принять/, 'mode modal must have a visible Accept button');
+assert.match(modal, /id="close-mode-select"/, 'header close button must remain available');
+assert.match(js, /\$\('close-mode-select-footer'\)\.addEventListener\('click'/, 'footer Exit button must close the modal');
+assert.match(js, /\$\('start-siege-button'\)\.addEventListener\('click'/, 'Accept button must start selected mode');
+assert.match(css, /\.mode-select-card\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column/s);
+assert.match(css, /\.mode-select-scroll\s*\{[^}]*overflow-y:\s*auto/s);
+assert.match(css, /\.mode-select-actions\s*\{[^}]*position:\s*sticky/s);
+assert.match(css, /#start-siege-button\s*\{[^}]*width:\s*auto/s);
+assert.match(css, /#close-mode-select-footer\s*\{\s*display:\s*none;/, 'the extra Exit action must not change the desktop mode dialog');
+assert.match(css, /#close-mode-select-footer\s*\{\s*display:\s*block;/, 'the Exit action must appear in the phone footer');
+console.log('PASS: game mode dialog has a scrollable body and persistent Exit/Accept footer on phones');

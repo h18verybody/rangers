@@ -1899,3 +1899,151 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
 @media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
   #orientation-guard { display: none !important; }
 }
+
+/* 0.5.30 — dedicated phone hangar picker and always-visible mode actions. */
+.mobile-ship-select-button { display: none; }
+.ship-select-card { width: min(940px, calc(100vw - 36px)); max-height: min(760px, calc(100dvh - 36px)); display: flex; flex-direction: column; }
+.ship-select-hint { color: #91aabd; font-size: 11px; line-height: 1.45; margin: 12px 0; }
+.ship-select-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; min-height: 0; }
+.ship-select-grid .ship-card {
+  min-width: 0; min-height: 164px; grid-template-columns: 1fr; grid-template-rows: 86px auto auto;
+  text-align: center; padding: 9px 7px; border-radius: 7px;
+}
+.ship-select-grid .ship-card canvas { grid-row: 1; width: 100%; height: 82px !important; margin: 0; }
+.ship-select-grid .ship-card strong { align-self: end; font-size: 12px; line-height: 1.25; }
+.ship-select-grid .ship-card small { font-size: 10px; line-height: 1.35; overflow-wrap: anywhere; }
+.ship-select-grid .ship-card em { display: none; }
+.ship-select-grid .ship-card.selected { border-width: 2px; box-shadow: inset 0 0 0 1px var(--ship-accent), 0 0 18px color-mix(in srgb, var(--ship-accent) 24%, transparent); }
+.ship-select-actions { flex: 0 0 auto; margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(125,181,212,.16); }
+.ship-select-actions button { min-width: 150px; }
+
+.mode-select-card { display: flex; flex-direction: column; }
+.mode-select-scroll { min-height: 0; }
+.mode-select-actions { flex: 0 0 auto; }
+#close-mode-select-footer { display: none; min-width: 140px; }
+
+@media (max-width: 760px), (pointer: coarse) and (max-width: 1024px) and (max-height: 680px), (hover: none) and (max-width: 1024px) and (max-height: 680px) {
+  .mobile-ship-select-button { display: grid; }
+  .menu-ship-selector { display: none !important; }
+  .menu-nav { gap: 6px; }
+  .ship-select-card {
+    zoom: 1 !important;
+    width: calc(100vw - 16px - var(--safe-left) - var(--safe-right));
+    max-width: 940px;
+    max-height: calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom));
+    padding: 12px;
+    overflow: hidden;
+  }
+  #ship-select-modal {
+    padding: calc(8px + var(--safe-top)) calc(8px + var(--safe-right))
+             calc(8px + var(--safe-bottom)) calc(8px + var(--safe-left));
+    overflow: hidden;
+  }
+  .ship-select-card .settings-card-header { flex: 0 0 auto; align-items: center; padding-bottom: 8px; }
+  .ship-select-card .settings-card-header h2 { font-size: 14px; }
+  .ship-select-hint { flex: 0 0 auto; margin: 8px 0; font-size: 9px; }
+  .ship-select-grid {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+    align-content: start;
+    padding: 2px 1px 5px;
+  }
+  .ship-select-grid .ship-card {
+    min-height: 126px;
+    grid-template-rows: 62px auto auto;
+    gap: 3px;
+    padding: 6px 4px;
+  }
+  .ship-select-grid .ship-card canvas { height: 60px !important; }
+  .ship-select-grid .ship-card strong { font-size: clamp(8px, 1.65vw, 11px); }
+  .ship-select-grid .ship-card small { margin-top: 2px; font-size: clamp(7px, 1.35vw, 9px); }
+  .ship-select-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    width: 100%;
+    margin: 6px 0 0;
+    padding: 9px 0 0;
+    background: linear-gradient(180deg, rgba(7,22,37,.88), rgba(4,13,24,1) 35%);
+  }
+  .ship-select-actions button {
+    min-width: 0;
+    flex: 1 1 0;
+    min-height: 42px;
+    padding: 0 10px;
+    font-size: 10px;
+  }
+
+  .mode-select-card {
+    zoom: 1 !important;
+    width: calc(100vw - 16px - var(--safe-left) - var(--safe-right));
+    max-height: calc(100dvh - 16px - var(--safe-top) - var(--safe-bottom));
+    padding: 12px;
+    overflow: hidden;
+  }
+  #mode-select-modal {
+    padding: calc(8px + var(--safe-top)) calc(8px + var(--safe-right))
+             calc(8px + var(--safe-bottom)) calc(8px + var(--safe-left));
+    overflow: hidden;
+  }
+  .mode-select-card .settings-card-header { flex: 0 0 auto; align-items: center; padding-bottom: 8px; }
+  .mode-select-card .settings-card-header h2 { font-size: 14px; }
+  .mode-select-scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 9px 1px; }
+  .mode-option { grid-template-columns: 68px minmax(0,1fr); gap: 8px; padding: 9px; }
+  .mode-option-art { min-height: 76px; }
+  .mode-option-art span { font-size: 30px; }
+  .mode-option-copy h3 { font-size: 12px; }
+  .mode-option-copy p { font-size: 10px; line-height: 1.35; }
+  .mode-option-copy small { font-size: 9px; line-height: 1.3; }
+  .mode-select-hint { margin: 8px 1px; font-size: 9px; line-height: 1.35; }
+  .mode-select-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    width: 100%;
+    margin: 0;
+    padding: 9px 0 0;
+    border-top: 1px solid rgba(125,181,212,.18);
+    background: linear-gradient(180deg, rgba(7,22,37,.88), rgba(4,13,24,1) 35%);
+  }
+  #close-mode-select-footer { display: block; }
+  .mode-select-actions button {
+    min-width: 0;
+    flex: 1 1 0;
+    min-height: 42px;
+    padding: 0 9px;
+    font-size: 9px;
+  }
+  #start-siege-button { width: auto; }
+}
+
+@media (max-width: 650px) {
+  .menu-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #open-settings { grid-column: 1; grid-row: 1; }
+  #open-ship-select { grid-column: 1; grid-row: 2; }
+  #open-controls { grid-column: 2; grid-row: 1; }
+  #open-ui-editor { grid-column: 2; grid-row: 2; }
+  .menu-nav-divider { grid-column: 1 / -1; }
+  .menu-control-guide { grid-column: 1 / -1; }
+  .ship-select-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .ship-select-grid .ship-card { min-height: 112px; grid-template-rows: 52px auto auto; padding: 5px 2px; }
+  .ship-select-grid .ship-card canvas { height: 50px !important; }
+  .ship-select-grid .ship-card strong { font-size: clamp(7px, 2vw, 9px); }
+  .ship-select-grid .ship-card small { font-size: clamp(6px, 1.65vw, 8px); }
+}
+
+@media (max-height: 420px) and (pointer: coarse), (max-height: 420px) and (hover: none) {
+  .ship-select-card, .mode-select-card { padding: 8px 10px; }
+  .ship-select-card .settings-card-header, .mode-select-card .settings-card-header { padding-bottom: 5px; }
+  .ship-select-hint { margin: 4px 0; }
+  .ship-select-grid .ship-card { min-height: 98px; grid-template-rows: 45px auto auto; padding: 4px 2px; }
+  .ship-select-grid .ship-card canvas { height: 43px !important; }
+  .ship-select-actions, .mode-select-actions { padding-top: 6px; }
+  .mode-select-scroll { padding: 5px 1px; }
+  .mode-option { padding: 6px; }
+  .mode-option-art { min-height: 60px; }
+  .mode-select-hint { margin: 5px 1px; }
+}

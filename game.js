@@ -372,14 +372,17 @@ function connectRealtime() {
   });
 }
 
-function renderShipSelector() {
-  const container = $('ship-cards');
+function renderShipCardsInto(container, selectedId, onSelect, options = {}) {
+  if (!container) return;
+  const previewWidth = options.previewWidth || 360;
+  const previewHeight = options.previewHeight || 168;
+  const includeClass = options.includeClass === true;
   container.innerHTML = Object.values(SHIPS).map((ship) => `
-    <button class="ship-card${ship.id === selectedHull ? ' selected' : ''}" type="button" data-hull="${ship.id}" style="--ship-accent:${ship.color}" aria-pressed="${ship.id === selectedHull}">
-      <canvas width="360" height="168" data-ship-preview="${ship.id}" aria-hidden="true"></canvas>
+    <button class="ship-card${ship.id === selectedId ? ' selected' : ''}" type="button" data-hull="${ship.id}" style="--ship-accent:${ship.color}" aria-pressed="${ship.id === selectedId}">
+      <canvas width="${previewWidth}" height="${previewHeight}" data-ship-preview="${ship.id}" aria-hidden="true"></canvas>
       <strong>${escapeHtml(ship.name)}</strong>
       <small>${escapeHtml(ship.bonus)}</small>
-      <em>${escapeHtml(ship.className.toUpperCase())}</em>
+      ${includeClass ? `<em>${escapeHtml(ship.className.toUpperCase())}</em>` : ''}
     </button>`).join('');
 
   for (const preview of container.querySelectorAll('[data-ship-preview]')) {
@@ -387,30 +390,77 @@ function renderShipSelector() {
     const pctx = preview.getContext('2d');
     pctx.clearRect(0, 0, preview.width, preview.height);
     const sw = sprite.naturalWidth || sprite.width, sh = sprite.naturalHeight || sprite.height;
-    const scale = Math.min(312 / sw, 144 / sh);
+    const insetX = Math.max(12, preview.width * .08);
+    const insetY = Math.max(8, preview.height * .08);
+    // Keep the existing desktop hangar preview geometry pixel-identical.
+    const scale = includeClass
+      ? Math.min(312 / sw, 144 / sh)
+      : Math.min((preview.width - insetX * 2) / sw, (preview.height - insetY * 2) / sh);
     pctx.drawImage(sprite, (preview.width - sw * scale) / 2, (preview.height - sh * scale) / 2, sw * scale, sh * scale);
   }
   container.querySelectorAll('[data-hull]').forEach((button) => {
-    button.addEventListener('click', () => {
-      selectedHull = button.dataset.hull;
-      updateSelectedHull();
-    });
+    button.addEventListener('click', () => onSelect(button.dataset.hull));
   });
-  updateSelectedHull();
 }
 
-function updateSelectedHull() {
-  const ship = SHIPS[selectedHull] || SHIPS.fast;
-  const imageSrc = SHIP_ASSETS[selectedHull] || SHIP_ASSETS.fast;
-  $('menu-ship-preview').src = imageSrc;
-  document.querySelectorAll('.ship-card').forEach((card) => {
-    const active = card.dataset.hull === selectedHull;
+let pendingMenuHull = null;
+function syncMobileShipPickerSelection() {
+  const selectedId = pendingMenuHull || selectedHull;
+  $('mobile-ship-cards')?.querySelectorAll('[data-hull]').forEach((card) => {
+    const active = card.dataset.hull === selectedId;
     card.classList.toggle('selected', active);
     card.setAttribute('aria-pressed', String(active));
   });
 }
 
+function renderMobileShipPicker() {
+  renderShipCardsInto($('mobile-ship-cards'), pendingMenuHull || selectedHull, (hullId) => {
+    pendingMenuHull = hullId;
+    syncMobileShipPickerSelection();
+  }, { previewWidth: 240, previewHeight: 112, includeClass: false });
+}
+
+function renderShipSelector() {
+  renderShipCardsInto($('ship-cards'), selectedHull, (hullId) => {
+    selectedHull = hullId;
+    updateSelectedHull();
+  }, { previewWidth: 360, previewHeight: 168, includeClass: true });
+  if (!$('ship-select-modal').classList.contains('hidden')) renderMobileShipPicker();
+  updateSelectedHull();
+}
+
+function updateSelectedHull() {
+  const imageSrc = SHIP_ASSETS[selectedHull] || SHIP_ASSETS.fast;
+  $('menu-ship-preview').src = imageSrc;
+  $('ship-cards')?.querySelectorAll('.ship-card').forEach((card) => {
+    const active = card.dataset.hull === selectedHull;
+    card.classList.toggle('selected', active);
+    card.setAttribute('aria-pressed', String(active));
+  });
+  if (!$('ship-select-modal').classList.contains('hidden')) syncMobileShipPickerSelection();
+}
+
 renderShipSelector();
+const shipSelectModal = $('ship-select-modal');
+function closeMobileShipSelect() {
+  shipSelectModal.classList.add('hidden');
+  pendingMenuHull = null;
+}
+$('open-ship-select').addEventListener('click', () => {
+  pendingMenuHull = selectedHull;
+  renderMobileShipPicker();
+  shipSelectModal.classList.remove('hidden');
+});
+$('close-ship-select').addEventListener('click', closeMobileShipSelect);
+$('cancel-ship-select').addEventListener('click', closeMobileShipSelect);
+shipSelectModal.addEventListener('click', (event) => {
+  if (event.target.matches('[data-close-ship-select]')) closeMobileShipSelect();
+});
+$('confirm-ship-select').addEventListener('click', () => {
+  if (pendingMenuHull && SHIPS[pendingMenuHull]) selectedHull = pendingMenuHull;
+  updateSelectedHull();
+  closeMobileShipSelect();
+});
 syncSettingsControls();
 $('open-settings').addEventListener('click', () => { $('settings-saved').textContent = ''; $('settings-modal').classList.remove('hidden'); syncSettingsControls(); });
 $('close-settings').addEventListener('click', () => $('settings-modal').classList.add('hidden'));
@@ -566,7 +616,7 @@ async function enterGame(mode) {
     otherButton.disabled = false;
     $('solo-button').innerHTML = 'Начать одиночную игру <span>↗</span>';
     $('join-button').textContent = 'Создать / подключиться <span>↗</span>';
-    if (siege) $('start-siege-button').textContent = 'Начать «Осаду Гелиоса» ↗';
+    if (siege) $('start-siege-button').textContent = 'Принять';
   }
 }
 
@@ -578,6 +628,7 @@ $('solo-button').addEventListener('click', () => enterGame('solo'));
 const modeSelectModal = $('mode-select-modal');
 $('open-mode-select').addEventListener('click', () => modeSelectModal.classList.remove('hidden'));
 $('close-mode-select').addEventListener('click', () => modeSelectModal.classList.add('hidden'));
+$('close-mode-select-footer').addEventListener('click', () => modeSelectModal.classList.add('hidden'));
 modeSelectModal.addEventListener('click', (event) => {
   if (event.target.matches('[data-close-modes]')) modeSelectModal.classList.add('hidden');
 });

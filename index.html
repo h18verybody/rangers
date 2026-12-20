@@ -36,11 +36,12 @@
           </div>
         </div>
         <div class="menu-header-status"><span class="live-dot"></span> СВОБОДНЫЙ КОСМОС <i>·</i> SOLO / CO-OP ДО 8 ПИЛОТОВ</div>
-        <div class="menu-version-pill">0.5.29 <span>MOBILE LANDSCAPE LOCK</span></div>
+        <div class="menu-version-pill">0.5.30 <span>MOBILE HANGAR UI</span></div>
       </header>
 
       <nav class="menu-nav" aria-label="Главное меню">
         <button id="open-settings" class="menu-nav-button" type="button"><i>⚙</i><span>Настройки комнаты</span><b>›</b></button>
+        <button id="open-ship-select" class="menu-nav-button mobile-ship-select-button" type="button"><i>✦</i><span>Сменить корабль</span><b>›</b></button>
         <button id="open-controls" class="menu-nav-button" type="button"><i>⌨</i><span>Настройка управления</span><b>›</b></button>
         <button id="open-ui-editor" class="menu-nav-button" type="button"><i>▧</i><span>Настройка интерфейса</span><b>›</b></button>
         <div class="menu-nav-divider"></div>
@@ -82,7 +83,7 @@
         <div class="menu-ship-heading"><div class="menu-section-title"><span>АНГАР · ДОК 07</span><b>ВЫБЕРИ КОРАБЛЬ ДЛЯ ВЫЛЕТА</b></div><p>Пять корпусов · пять стилей боя</p></div>
         <div id="ship-cards" class="ship-cards" aria-label="Выбор корпуса"></div>
       </section>
-      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.29</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.30</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
     </div>
     <div id="lobbies-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="lobbies-title">
       <div class="settings-backdrop" data-close-lobbies></div>
@@ -92,6 +93,21 @@
         <div id="lobbies-list" class="lobbies-list" aria-live="polite"><p class="lobbies-empty">Загрузка списка комнат…</p></div>
       </section>
     </div>
+    <div id="ship-select-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="ship-select-title">
+      <div class="settings-backdrop" data-close-ship-select></div>
+      <section class="settings-card ship-select-card">
+        <header class="settings-card-header">
+          <div><span class="eyebrow">АНГАР · ДОК 07</span><h2 id="ship-select-title">ВЫБОР КОРАБЛЯ</h2></div>
+          <button id="close-ship-select" class="settings-close" type="button" aria-label="Закрыть">×</button>
+        </header>
+        <p class="ship-select-hint">Выбери корпус. Рамкой отмечен выбранный корабль.</p>
+        <div id="mobile-ship-cards" class="ship-select-grid" aria-label="Пять доступных кораблей"></div>
+        <footer class="settings-actions ship-select-actions">
+          <button id="cancel-ship-select" class="secondary-button" type="button">Выйти</button>
+          <button id="confirm-ship-select" class="primary-button" type="button">Выбрать</button>
+        </footer>
+      </section>
+    </div>
     <div id="mode-select-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="mode-select-title">
       <div class="settings-backdrop" data-close-modes></div>
       <section class="settings-card mode-select-card">
@@ -99,20 +115,23 @@
           <div><span class="eyebrow">ВЫБОР СЦЕНАРИЯ</span><h2 id="mode-select-title">РЕЖИМЫ ИГРЫ</h2></div>
           <button id="close-mode-select" class="settings-close" type="button" aria-label="Закрыть">×</button>
         </header>
-        <article class="mode-option mode-option-featured">
-          <div class="mode-option-art"><span>15</span><small>ВОЛН</small></div>
-          <div class="mode-option-copy">
-            <span class="mode-option-kicker">КО-ОП / СОЛО</span>
-            <h3>ОСАДА ГЕЛИОСА</h3>
-            <p>Защищай центральную базу от пятнадцати нарастающих волн пиратов. Между атаками пополняй ресурсы и улучшай корабль. После последней волны появится босс — Пожиратель Гелиоса.</p>
-            <small>До 8 пилотов · поражение при уничтожении базы · победа после убийства босса</small>
-          </div>
-        </article>
-        <p class="mode-select-hint">Оставь код комнаты пустым, чтобы создать новую осаду, или введи код друга в главном меню, чтобы подключиться к его осаде.</p>
-        <footer class="settings-actions">
-          <button id="start-siege-button" class="primary-button" type="button">Начать «Осаду Гелиоса» ↗</button>
+        <div class="mode-select-scroll">
+          <article class="mode-option mode-option-featured">
+            <div class="mode-option-art"><span>15</span><small>ВОЛН</small></div>
+            <div class="mode-option-copy">
+              <span class="mode-option-kicker">КО-ОП / СОЛО</span>
+              <h3>ОСАДА ГЕЛИОСА</h3>
+              <p>Защищай центральную базу от пятнадцати нарастающих волн пиратов. Между атаками пополняй ресурсы и улучшай корабль. После последней волны появится босс — Пожиратель Гелиоса.</p>
+              <small>До 8 пилотов · поражение при уничтожении базы · победа после убийства босса</small>
+            </div>
+          </article>
+          <p class="mode-select-hint">Оставь код комнаты пустым, чтобы создать новую осаду, или введи код друга в главном меню, чтобы подключиться к его осаде.</p>
+          <p id="mode-select-error" class="settings-saved" aria-live="polite"></p>
+        </div>
+        <footer class="settings-actions mode-select-actions">
+          <button id="close-mode-select-footer" class="secondary-button" type="button">Выйти</button>
+          <button id="start-siege-button" class="primary-button" type="button">Принять</button>
         </footer>
-        <p id="mode-select-error" class="settings-saved" aria-live="polite"></p>
       </section>
     </div>
     <div id="settings-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
