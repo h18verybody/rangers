@@ -1,0 +1,15 @@
+ 'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+const js = fs.readFileSync(path.join(__dirname, '..', 'game.js'), 'utf8');
+assert.match(html, /class="menu-nav-button nav-only-lobbies" data-open-lobbies/, 'phone menu gets lobby access in the left navigation');
+assert.match(js, /querySelectorAll\('\[data-open-lobbies\]'\)/, 'desktop and mobile lobby buttons share one handler');
+assert.match(css, /\.menu-control-guide[\s\S]*?display:none !important/, 'mobile landscape hides the oversized controls help');
+assert.match(css, /orientation:landscape\) and \(max-height:620px\)/, 'mobile landscape receives a dedicated compact menu layout');
+assert.match(css, /\.menu-brand h1 em,\.menu-header-status,\.menu-version-pill \{ display:none !important; \}/, 'mobile menu hides the redundant title/version strip');
+assert.match(css, /\.game-screen \.top-bar \.game-brand \{ display:none !important; \}/, 'phone gameplay hides the tall title/version brand strip');
+assert.match(css, /\.game-screen \.top-actions \.fps-display,\.game-screen \.top-actions \.ping-display,\.game-screen \.top-actions #player-count \{ display:none !important; \}/, 'phone top strip hides technical counters to preserve play area');
+console.log('PASS: phone main menu compacts into landscape columns and replaces help with lobby access');

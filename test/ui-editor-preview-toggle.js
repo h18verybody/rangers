@@ -1,0 +1,15 @@
+ 'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const js = fs.readFileSync(path.join(__dirname, '..', 'game.js'), 'utf8');
+const css = fs.readFileSync(path.join(__dirname, '..', 'style.css'), 'utf8');
+assert.match(html, /id="ui-editor-preview-toggle"/, 'editor needs a hide/preview control');
+assert.match(html, /id="ui-editor-restore"[^>]*hidden/, 'final HUD preview needs a restore button');
+assert.match(js, /function hideUiEditorPanelForPreview\(/, 'editor can collapse into a final HUD preview');
+assert.match(js, /function restoreUiEditorPanel\(/, 'editor can be restored without losing selections');
+assert.match(js, /uiEditorPanelHidden \|\| event\.button/, 'hidden editor does not intercept game HUD clicks');
+assert.match(css, /ui-editor-final-preview\.ui-edit-mode::after \{ opacity:0 !important; \}/, 'preview removes the editor grid overlay');
+assert.match(css, /ui-editor-final-preview \.ui-editor-sample[\s\S]*?visibility:hidden/, 'preview hides temporary notification samples');
+console.log('PASS: HUD editor can be hidden for a clean preview and restored');

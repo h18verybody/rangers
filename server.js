@@ -316,7 +316,7 @@ function performAction(room, player, action, payload = {}) {
     const switched = GAME_RULES.switchPlayerShip(player, payload.hullId, SHIP_TYPES);
     if (!switched.ok) return switched;
     const hull = switched.hull;
-    setNotice(player, `Корабль сменён: ${hull.className}. Потрачено ${switched.cost.toLocaleString('ru-RU')} ед. руды. Все улучшения сброшены.`);
+    setNotice(player, `Корабль сменён: ${hull.className}. Потрачено ${switched.cost.toLocaleString('ru-RU')} кр. Все улучшения сброшены.`);
     return { ok: true, message: player.notice, cost: switched.cost, shipChanges: switched.shipChanges, hullId: hull.id };
   }
   if (action === 'sell') {
@@ -355,6 +355,28 @@ function performAction(room, player, action, payload = {}) {
     return { ok: true, message: player.notice };
   }
   return { ok: false, message: 'Неизвестная команда.' };
+}
+
+function awardEnemyDefeat(room, enemy, owner, now) {
+  if (owner) {
+    const baseReward = enemy.type === 'raider' ? 55 : 35;
+    const reward = Math.max(1, Math.round(baseReward * (1 + room.settings.reward / 100)));
+    owner.kills++; owner.credits += reward;
+    owner.score += Math.round((enemy.type === 'raider' ? 90 : 55) * (1 + room.settings.reward / 100));
+    setNotice(owner, enemy.type === 'boss' ? 'Босс уничтожен! База Гелиос спасена.' : `Пират уничтожен: +${reward} кр.`);
+  }
+  if (room.mode === 'siege' && enemy.type === 'boss' && room.siege?.phase === 'boss') {
+    room.siege.bossHp = 0;
+    room.siege.phase = 'victory';
+    room.siege.outcome = 'victory';
+    const bossReward = Math.max(1, Math.round(1800 * (1 + room.settings.reward / 100)));
+    for (const pilot of room.players.values()) {
+      pilot.credits += bossReward;
+      pilot.score += 3000;
+      setNotice(pilot, `ПОБЕДА! «ПОЖИРАТЕЛЬ ГЕЛИОСА» уничтожен. Награда: ${bossReward} кр.`);
+    }
+    addChat(room, { id: makeId(), name: 'СИСТЕМА', text: 'ПОБЕДА! БОСС УНИЧТОЖЕН. ГЕЛИОС СОХРАНЁН!', ts: now, system: true });
+  }
 }
 
 function updateRoom(room, dt) {
@@ -417,7 +439,7 @@ function updateRoom(room, dt) {
     GAME_RULES.updateArcadeFlight(p, i, dt, { thrust, maxSpeed, boostAvailable: p.boost > 0 });
     if (boostActive && !i.stop) p.boost = Math.max(0, p.boost - 32 * dt);
     else p.boost = Math.min(100, p.boost + 13 * dt);
-    if (p.shield < p.maxShield && now - p.lastDamageAt > 1800) p.shield = Math.min(p.maxShield, p.shield + 8 * dt);
+    if (p.shield < p.maxShield && now - p.lastDamageAt > 1800) p.shield = Math.min(p.maxShield, p.shield + 8 * (Number(hull.stats.shieldRegenMultiplier) || 1) * dt);
     const repairRate = GAME_RULES.repairRate(p, hull);
     if (repairRate > 0 && p.hp < p.maxHp && now - p.lastDamageAt > 2600) {
       p.hp = Math.min(p.maxHp, p.hp + repairRate * dt);
@@ -432,9 +454,15 @@ function updateRoom(room, dt) {
       const a = aim + rand(-spread, spread);
       const isMissile = hull.stats.missile;
       const shotSpeed = isMissile ? 360 * (1 + 0.25 * (p.weaponLevel - 1)) : 690;
-      const damage = (isMissile ? 2.0 : (p.weaponLevel >= 5 ? 2 : 1)) * hull.stats.weaponDamage;
-      // Pigamar: levels 1-4 add one missile each and increase flight speed by 25% per level.
-      // Tier 5 fires five red star-shaped warheads in a wide starburst.
+      // Regular guns gain damage progressively by tier. The fifth tier keeps
+      // the previous total three-shot volley budget; Pigamar's missile damage
+      // and five-warhead tier remain unchanged.
+      const regularMainDamage = [0, 1, 1.15, 1.3, 1.55, 2.0][Math.max(1, Math.min(5, p.weaponLevel))];
+      const sideTierDamage = [0, 0, 0, 0.30, 0.60, 1.0][Math.max(1, Math.min(5, p.weaponLevel))];
+      const damage = (isMissile ? (Number(hull.stats.missileDamage) || 2) : regularMainDamage) * hull.stats.weaponDamage;
+      const sideDamage = sideTierDamage * hull.stats.weaponDamage;
+      const chainDamage = isMissile ? 0 : GAME_RULES.plasmaChainDamage(hull, p.weaponLevel, damage);
+      // Pigamar: levels 1-4 add one missile each; tier 5 fires five star-shaped warheads.
       const missileCount = isMissile ? p.weaponLevel : 1;
       const missileKind = isMissile && p.weaponLevel >= 5 ? 'star-missile' : 'missile';
       for (let missileIndex = 0; missileIndex < missileCount; missileIndex++) {
@@ -444,7 +472,9 @@ function updateRoom(room, dt) {
         const sideOffset = missileCount === 1 ? 0 : centered * 8;
         const perpendicularX = -Math.sin(aa), perpendicularY = Math.cos(aa);
         addBullet(room, { id: makeId(), owner: p.id, team: 'player', kind: isMissile ? missileKind : (p.hullId === 'myoplasma' ? 'plasma' : 'bolt'),
-          weaponLevel: p.weaponLevel, speed: shotSpeed,
+          weaponLevel: p.weaponLevel, speed: shotSpeed, homingRange: Number(hull.stats.missileRange) || 780,
+          homingTurnRate: Number(hull.stats.missileTurnRate) || 2.7, chainDamage: missileIndex === 0 ? chainDamage : 0,
+          chainRadius: Number(hull.stats.chainRadius) || 0,
           x: p.x + Math.cos(aa) * 28 + perpendicularX * sideOffset, y: p.y + Math.sin(aa) * 28 + perpendicularY * sideOffset,
           vx: p.vx * 0.25 + Math.cos(aa) * shotSpeed, vy: p.vy * 0.25 + Math.sin(aa) * shotSpeed,
           life: isMissile ? 2.25 : 1.05, damage, radius: isMissile ? (p.weaponLevel >= 5 ? 8 : 6) : 4, angle: aa });
@@ -455,12 +485,34 @@ function updateRoom(room, dt) {
           const aa = a + sign * side;
           addBullet(room, { id: makeId(), owner: p.id, team: 'player', kind: 'bolt', weaponLevel: p.weaponLevel, x: p.x + Math.cos(aa) * 23, y: p.y + Math.sin(aa) * 23,
             vx: p.vx * 0.25 + Math.cos(aa) * 650, vy: p.vy * 0.25 + Math.sin(aa) * 650,
-            life: 0.9, damage: hull.stats.weaponDamage, radius: 3, angle: aa });
+            life: 0.9, damage: sideDamage, radius: 3, angle: aa });
         }
       }
       const baseDelay = Math.max(100, 255 - p.weaponLevel * 22);
-      p.fireAt = now + baseDelay * hull.stats.fireDelay;
+      const currentSpeed = Math.hypot(p.vx, p.vy);
+      const movingFire = GAME_RULES.shipFireDelayMultiplier(hull, currentSpeed, maxSpeed);
+      p.fireAt = now + baseDelay * hull.stats.fireDelay * movingFire;
     }
+  }
+
+  // Repair frigates support nearby allies. The strongest nearby repair field
+  // is used per target, so overlapping engineers do not stack infinitely.
+  const supportedRepairRates = new Map();
+  for (const source of room.players.values()) {
+    if (source.hp <= 0) continue;
+    const sourceHull = SHIP_TYPES[source.hullId] || SHIP_TYPES.fast;
+    const supportRate = Number(sourceHull.stats.allyRepairRate) || 0;
+    const supportRadius = Number(sourceHull.stats.allyRepairRadius) || 0;
+    if (supportRate <= 0 || supportRadius <= 0) continue;
+    const radiusSquared = supportRadius * supportRadius;
+    for (const ally of room.players.values()) {
+      if (ally === source || ally.hp <= 0 || dist2(source, ally) > radiusSquared) continue;
+      supportedRepairRates.set(ally.id, Math.max(supportedRepairRates.get(ally.id) || 0, supportRate));
+    }
+  }
+  for (const [playerId, rate] of supportedRepairRates) {
+    const ally = room.players.get(playerId);
+    if (ally && ally.hp > 0 && ally.hp < ally.maxHp) ally.hp = Math.min(ally.maxHp, ally.hp + rate * dt);
   }
 
   // Enemy steering and fire. In Siege, a share of the attackers targets the
@@ -534,13 +586,15 @@ function updateRoom(room, dt) {
   const aliveBullets = [];
   for (const b of room.bullets) {
     if ((b.kind === 'missile' || b.kind === 'star-missile') && room.enemies.length) {
-      let target = null, best = 780 * 780;
-      for (const e of room.enemies) { const d = dist2(b, e); if (d < best) { best = d; target = e; } }
+      const homingRange = Number(b.homingRange) || 780;
+      let target = null, best = homingRange * homingRange;
+      for (const e of room.enemies) { const d = dist2(b, e); if (e.hp > 0 && d < best) { best = d; target = e; } }
       if (target) {
         const desired = Math.atan2(target.y - b.y, target.x - b.x);
         const current = Math.atan2(b.vy, b.vx);
         const delta = Math.atan2(Math.sin(desired - current), Math.cos(desired - current));
-        const turn = clamp(delta, -2.7 * dt, 2.7 * dt);
+        const turnRate = Number(b.homingTurnRate) || 2.7;
+        const turn = clamp(delta, -turnRate * dt, turnRate * dt);
         const nextAngle = current + turn;
         const homingSpeed = b.speed || Math.hypot(b.vx, b.vy);
         b.vx = Math.cos(nextAngle) * homingSpeed; b.vy = Math.sin(nextAngle) * homingSpeed; b.angle = nextAngle;
@@ -555,28 +609,22 @@ function updateRoom(room, dt) {
         if (e.hp <= 0) continue;
         const rr = e.radius + b.radius;
         if (dist2(b, e) < rr * rr) {
-          e.hp -= b.damage;
+          e.hp = Math.max(0, e.hp - b.damage);
           hit = true;
-          if (e.hp <= 0) {
-            e.hp = 0;
-            const owner = room.players.get(b.owner);
-            if (owner) {
-              const baseReward = e.type === 'raider' ? 55 : 35;
-              const reward = Math.max(1, Math.round(baseReward * (1 + room.settings.reward / 100)));
-              owner.kills++; owner.credits += reward; owner.score += Math.round((e.type === 'raider' ? 90 : 55) * (1 + room.settings.reward / 100));
-              setNotice(owner, e.type === 'boss' ? 'Босс уничтожен! База Гелиос спасена.' : `Пират уничтожен: +${reward} кр.`);
+          if (e.hp <= 0) awardEnemyDefeat(room, e, room.players.get(b.owner), now);
+
+          // Myoplasma's main plasma bolt arcs once to one nearby secondary foe.
+          if (b.chainDamage > 0 && b.chainRadius > 0) {
+            let chainTarget = null;
+            let chainDistance = b.chainRadius * b.chainRadius;
+            for (const candidate of room.enemies) {
+              if (candidate === e || candidate.hp <= 0) continue;
+              const distance = dist2(e, candidate);
+              if (distance < chainDistance) { chainDistance = distance; chainTarget = candidate; }
             }
-            if (room.mode === 'siege' && e.type === 'boss' && room.siege?.phase === 'boss') {
-              room.siege.bossHp = 0;
-              room.siege.phase = 'victory';
-              room.siege.outcome = 'victory';
-              const bossReward = Math.max(1, Math.round(1800 * (1 + room.settings.reward / 100)));
-              for (const pilot of room.players.values()) {
-                pilot.credits += bossReward;
-                pilot.score += 3000;
-                setNotice(pilot, `ПОБЕДА! «ПОЖИРАТЕЛЬ ГЕЛИОСА» уничтожен. Награда: ${bossReward} кр.`);
-              }
-              addChat(room, { id: makeId(), name: 'СИСТЕМА', text: 'ПОБЕДА! БОСС УНИЧТОЖЕН. ГЕЛИОС СОХРАНЁН!', ts: now, system: true });
+            if (chainTarget) {
+              chainTarget.hp = Math.max(0, chainTarget.hp - b.chainDamage);
+              if (chainTarget.hp <= 0) awardEnemyDefeat(room, chainTarget, room.players.get(b.owner), now);
             }
           }
           break;
@@ -604,9 +652,11 @@ function updateRoom(room, dt) {
         const rr = 19 + b.radius;
         if (dist2(b, p) < rr * rr) {
           p.lastDamageAt = now;
-          const absorbed = Math.min(p.shield, b.damage);
+          const playerHull = SHIP_TYPES[p.hullId] || SHIP_TYPES.fast;
+          const incoming = GAME_RULES.incomingProjectileDamage(p, playerHull, b.damage);
+          const absorbed = Math.min(p.shield, incoming);
           p.shield -= absorbed;
-          p.hp -= Math.max(0, b.damage - absorbed);
+          p.hp -= Math.max(0, incoming - absorbed);
           setNotice(p, absorbed >= b.damage ? 'Щит поглотил попадание.' : `Попадание! Корпус: ${Math.max(0, Math.ceil(p.hp))}%`);
           hit = true;
           if (p.hp <= 0) { p.hp = 0; p.deaths++; p.respawnAt = now + 4200; setNotice(p, 'Корабль уничтожен. Автоматическое восстановление через 4 секунды.'); }

@@ -13,6 +13,39 @@ let session = null;
 let state = null;
 let uiEditorPreview = false;
 let uiEditMode = false;
+let uiEditorPanelHidden = false;
+const menuMusic = $('menu-music');
+const menuMusicToggle = $('menu-music-toggle');
+const MENU_MUSIC_PREF_KEY = 'predel-menu-music-enabled';
+let menuMusicEnabled = localStorage.getItem(MENU_MUSIC_PREF_KEY) !== '0';
+if (menuMusic) { menuMusic.loop = true; menuMusic.volume = 0.28; menuMusic.preload = 'none'; }
+function refreshMenuMusicButton() {
+  if (!menuMusicToggle) return;
+  menuMusicToggle.textContent = menuMusicEnabled ? '♫ МУЗЫКА ВКЛ.' : '♫ МУЗЫКА ВЫКЛ.';
+  menuMusicToggle.setAttribute('aria-pressed', String(menuMusicEnabled));
+  menuMusicToggle.title = menuMusicEnabled ? 'Отключить музыку главного меню' : 'Включить музыку главного меню';
+}
+function startMenuMusic() {
+  if (!menuMusic || !menuMusicEnabled || joinScreen.classList.contains('hidden')) return;
+  // Browser autoplay rules require a user gesture; pointer/keyboard handlers
+  // below make the first interaction the unlock point.
+  const playback = menuMusic.play();
+  if (playback && typeof playback.catch === 'function') playback.catch(() => {});
+}
+function stopMenuMusic() {
+  if (menuMusic && !menuMusic.paused) menuMusic.pause();
+}
+if (menuMusicToggle) {
+  refreshMenuMusicButton();
+  menuMusicToggle.addEventListener('click', () => {
+    menuMusicEnabled = !menuMusicEnabled;
+    localStorage.setItem(MENU_MUSIC_PREF_KEY, menuMusicEnabled ? '1' : '0');
+    refreshMenuMusicButton();
+    if (menuMusicEnabled) startMenuMusic(); else stopMenuMusic();
+  });
+}
+document.addEventListener('pointerdown', () => startMenuMusic(), { passive: true });
+document.addEventListener('keydown', () => startMenuMusic());
 let lastState = null;
 let stateReceivedAt = 0;
 let mouse = { x: innerWidth / 2, y: innerHeight / 2, down: false };
@@ -386,7 +419,7 @@ function renderShipCardsInto(container, selectedId, onSelect, options = {}) {
     <button class="ship-card${ship.id === selectedId ? ' selected' : ''}" type="button" data-hull="${ship.id}" style="--ship-accent:${ship.color}" aria-pressed="${ship.id === selectedId}">
       <canvas width="${previewWidth}" height="${previewHeight}" data-ship-preview="${ship.id}" aria-hidden="true"></canvas>
       <strong>${escapeHtml(ship.name)}</strong>
-      <small>${escapeHtml(ship.bonus)}</small>
+      <small title="${escapeHtml(`${ship.skillName}: ${ship.skillDescription}`)}">${escapeHtml(ship.bonus)}</small>
       ${includeClass ? `<em>${escapeHtml(ship.className.toUpperCase())}</em>` : ''}
     </button>`).join('');
 
@@ -588,6 +621,7 @@ async function enterGame(mode) {
     $('game-screen').classList.toggle('siege-mode', siege);
     $('crew-label').textContent = solo ? 'ПИЛОТ' : (siege ? 'ОБОРОНА' : 'ЭКИПАЖ');
     joinScreen.classList.add('hidden');
+    stopMenuMusic();
     gameScreen.classList.remove('hidden');
     state = null;
     lastState = null;
@@ -614,6 +648,7 @@ async function enterGame(mode) {
     gameScreen.classList.add('hidden');
     gameScreen.classList.remove('solo-mode', 'siege-mode');
     joinScreen.classList.remove('hidden');
+    startMenuMusic();
     $('copy-room').classList.remove('hidden');
     error.textContent = err.message;
   } finally {
@@ -665,7 +700,7 @@ async function refreshLobbies() {
     list.classList.add('lobbies-empty');
   }
 }
-$('open-lobbies').addEventListener('click', () => { lobbiesModal.classList.remove('hidden'); refreshLobbies(); });
+document.querySelectorAll('[data-open-lobbies]').forEach(button => button.addEventListener('click', () => { lobbiesModal.classList.remove('hidden'); refreshLobbies(); }));
 $('close-lobbies').addEventListener('click', () => lobbiesModal.classList.add('hidden'));
 $('refresh-lobbies').addEventListener('click', refreshLobbies);
 lobbiesModal.addEventListener('click', event => {
@@ -691,6 +726,7 @@ $('leave-button').addEventListener('click', () => {
   gameScreen.classList.add('hidden'); gameScreen.classList.remove('solo-mode', 'siege-mode');
   $('copy-room').classList.remove('hidden');
   joinScreen.classList.remove('hidden');
+  startMenuMusic();
 });
 
 $('chat-form').addEventListener('submit', (e) => {
@@ -709,12 +745,13 @@ function runStationAction(action) {
   if (!sendRealtime({ type: 'action', action })) showPurchaseError('Нет соединения с игровым сервером. Покупка не отправлена.');
 }
 
-const SHIP_SWITCH_BASE_ORE = 10000;
-const SHIP_SWITCH_STEP_ORE = 10000;
+const SHIP_SWITCH_BASE_CREDITS = 10000;
+const SHIP_SWITCH_STEP_CREDITS = 10000;
 function clientShipSwitchCost(shipChanges) {
-  return SHIP_SWITCH_BASE_ORE + Math.max(0, Math.floor(Number(shipChanges) || 0)) * SHIP_SWITCH_STEP_ORE;
+  return SHIP_SWITCH_BASE_CREDITS + Math.max(0, Math.floor(Number(shipChanges) || 0)) * SHIP_SWITCH_STEP_CREDITS;
 }
 function formatOre(value) { return Math.max(0, Math.floor(Number(value) || 0)).toLocaleString('ru-RU'); }
+function formatCredits(value) { return Math.max(0, Math.floor(Number(value) || 0)).toLocaleString('ru-RU'); }
 function closeShipChangePicker() {
   $('ship-change-picker').classList.add('hidden');
   $('ship-change-open').setAttribute('aria-expanded', 'false');
@@ -728,10 +765,10 @@ function refreshShipChangePicker() {
   const picker = $('ship-change-picker');
   if (!me || picker.classList.contains('hidden')) return;
   const cost = clientShipSwitchCost(me.shipChanges);
-  $('ship-change-picker-cost').textContent = `Стоимость: ${formatOre(cost)} ед. руды · у вас ${formatOre(me.ore)}`;
-  const enoughOre = Number(me.ore) >= cost;
+  $('ship-change-picker-cost').textContent = `Стоимость: ${formatCredits(cost)} кр. · у вас ${formatCredits(me.credits)}`;
+  const enoughCredits = Number(me.credits) >= cost;
   const targetExists = pendingShipHullId && SHIPS[pendingShipHullId] && pendingShipHullId !== me.hullId;
-  $('ship-change-confirm').disabled = !targetExists || !enoughOre;
+  $('ship-change-confirm').disabled = !targetExists || !enoughCredits;
 }
 function renderShipChangeOptions() {
   const me = selfPlayer();
@@ -740,7 +777,7 @@ function renderShipChangeOptions() {
   container.innerHTML = Object.values(SHIPS).map(ship => {
     const current = ship.id === me.hullId;
     return `<button type="button" class="ship-switch-option${current ? ' current' : ''}" data-switch-hull="${ship.id}" ${current ? 'disabled' : ''}>
-      <span><b>${escapeHtml(ship.className)}</b><strong>${escapeHtml(ship.name)}</strong><small>${escapeHtml(ship.bonus)}</small></span>
+      <span><b>${escapeHtml(ship.className)}</b><strong>${escapeHtml(ship.name)}</strong><small title="${escapeHtml(`${ship.skillName}: ${ship.skillDescription}`)}">${escapeHtml(ship.bonus)}</small></span>
       <em>${current ? 'ТЕКУЩИЙ' : 'ВЫБРАТЬ'}</em>
     </button>`;
   }).join('');
@@ -765,10 +802,10 @@ function openShipChangePicker() {
 }
 function updateShipChangePanel(me, dockedStation) {
   const cost = clientShipSwitchCost(me.shipChanges);
-  $('ship-change-cost').textContent = `${formatOre(cost)} РУДЫ`;
+  $('ship-change-cost').textContent = `${formatCredits(cost)} КРЕДИТОВ`;
   if (me.hp <= 0) $('ship-change-hint').textContent = 'Недоступно: корабль повреждён';
   else if (!dockedStation) $('ship-change-hint').textContent = 'Подлетите ближе к станции';
-  else if (me.ore < cost) $('ship-change-hint').textContent = `Не хватает руды · есть ${formatOre(me.ore)}`;
+  else if (me.credits < cost) $('ship-change-hint').textContent = `Не хватает кредитов · есть ${formatCredits(me.credits)}`;
   else $('ship-change-hint').textContent = 'У станции · улучшения сбросятся';
   $('ship-change-open').disabled = me.hp <= 0;
   refreshShipChangePicker();
@@ -976,11 +1013,9 @@ function showOreSaleToast(oreSold, creditsEarned) {
 }
 
 // Generic gameplay chatter remains suppressed (successful ore sales retain
-// their dedicated two-line toast). On phones, restore concise system notices
-// for failed actions and connection/system errors so touch users are not left
-// without feedback when a button cannot perform an operation.
+// their dedicated two-line toast). System notices are cross-platform so failed
+// purchases and other rejected actions always have visible feedback.
 function showSystemNotice(message, duration = 2600) {
-  if (!isMobileUiProfile()) return false;
   const text = String(message || '').trim();
   const el = $('action-notice');
   if (!el || !text || uiEditMode) return false;
@@ -1071,6 +1106,7 @@ function renderHud() {
   $('kills-value').textContent = me.kills;
   $('ship-level').textContent = ship.className.toUpperCase();
   $('hull-bonus').textContent = `БОНУС: ${ship.bonus.toUpperCase()}`;
+  $('hull-bonus').title = `${ship.skillName}: ${ship.skillDescription}`;
   $('player-count').textContent = session.mode === 'solo' ? 'ОДИНОЧНЫЙ РЕЖИМ' : `${state.playerCount} / 8 ПИЛОТОВ`;
   $('crew-total').textContent = String(state.playerCount).padStart(2, '0');
   const siege = state.siege;
@@ -2328,6 +2364,7 @@ function createUiEditorPreviewState() {
 }
 function beginUiEditorPreview() {
   if (!session) {
+    stopMenuMusic();
     uiEditorPreview = true;
     session = { room: 'PREVIEW', player: 'ui-preview-pilot', name: 'Пилот', mode: 'siege', hull: selectedHull };
     state = createUiEditorPreviewState();
@@ -2358,6 +2395,10 @@ function openInterfaceEditor() {
   beginUiEditorPreview();
   applyAllUiLayout();
   uiEditMode = true;
+  uiEditorPanelHidden = false;
+  gameScreen.classList.remove('ui-editor-final-preview');
+  $('ui-editor-restore').classList.add('hidden');
+  $('ui-editor-preview-toggle').setAttribute('aria-expanded', 'true');
   gameScreen.classList.add('ui-edit-mode');
   $('ui-editor-panel').classList.remove('hidden');
   const config = uiProfileConfig();
@@ -2369,8 +2410,34 @@ function openInterfaceEditor() {
   applyUiEditorPanelPosition();
   $('ui-editor-status').textContent = `Профиль: ${activeUiProfile === 'mobile' ? 'телефон' : activeUiProfile === 'tablet' ? 'планшет' : 'ПК'}. Все изменения сохраняются автоматически.`;
 }
+function hideUiEditorPanelForPreview() {
+  if (!uiEditMode || uiEditorPanelHidden) return;
+  uiEditorPanelHidden = true;
+  uiPanelDragState = null;
+  uiDragState = null;
+  gameScreen.classList.add('ui-editor-final-preview');
+  gameScreen.classList.remove('ui-grid-visible');
+  $('ui-editor-panel').classList.add('hidden');
+  $('ui-editor-restore').classList.remove('hidden');
+  $('ui-editor-preview-toggle').setAttribute('aria-expanded', 'false');
+}
+function restoreUiEditorPanel() {
+  if (!uiEditMode || !uiEditorPanelHidden) return;
+  uiEditorPanelHidden = false;
+  gameScreen.classList.remove('ui-editor-final-preview');
+  $('ui-editor-panel').classList.remove('hidden');
+  $('ui-editor-restore').classList.add('hidden');
+  $('ui-editor-preview-toggle').setAttribute('aria-expanded', 'true');
+  const config = uiProfileConfig();
+  gameScreen.classList.toggle('ui-grid-visible', Boolean(config.grid));
+  renderUiEditorElements();
+  applyUiEditorPanelPosition();
+}
 function closeInterfaceEditor() {
   uiEditMode = false;
+  uiEditorPanelHidden = false;
+  $('ui-editor-restore').classList.add('hidden');
+  gameScreen.classList.remove('ui-editor-final-preview');
   uiProfileOverride = null;
   activeUiProfile = getUiProfile();
   applyAllUiLayout();
@@ -2393,6 +2460,7 @@ function closeInterfaceEditor() {
     gameScreen.classList.add('hidden');
     gameScreen.classList.remove('ui-editor-preview', 'ui-edit-mode');
     joinScreen.classList.remove('hidden');
+    startMenuMusic();
   }
 }
 function resetUiLayout() {
@@ -2465,7 +2533,7 @@ function clampUiPosition(element, config, xPx, yPx, containerRect) {
   config.y = yPx / Math.max(1, containerRect.height);
 }
 function handleUiEditorPanelPointerDown(event) {
-  if (!uiEditMode || event.button !== 0 || event.target.closest('button, input, select, textarea, a')) return;
+  if (!uiEditMode || uiEditorPanelHidden || event.button !== 0 || event.target.closest('button, input, select, textarea, a')) return;
   const header = event.target.closest('.ui-editor-header');
   if (!header) return;
   event.preventDefault();
@@ -2511,7 +2579,7 @@ function finishUiEditorPanelDrag(event) {
   return true;
 }
 function handleUiEditorPointerDown(event) {
-  if (!uiEditMode || $('ui-editor-panel').contains(event.target)) return;
+  if (!uiEditMode || uiEditorPanelHidden || $('ui-editor-panel').contains(event.target)) return;
   const element = event.target.closest?.('[data-ui-editable]');
   if (!element) return;
   event.preventDefault(); event.stopPropagation();
@@ -2548,6 +2616,8 @@ activeUiProfile = getUiProfile();
 applyAllUiLayout();
 $('open-ui-editor').addEventListener('click', openInterfaceEditor);
 $('ui-editor-close').addEventListener('click', closeInterfaceEditor);
+$('ui-editor-preview-toggle').addEventListener('click', hideUiEditorPanelForPreview);
+$('ui-editor-restore').addEventListener('click', restoreUiEditorPanel);
 $('ui-editor-done').addEventListener('click', closeInterfaceEditor);
 $('ui-editor-reset').addEventListener('click', resetUiLayout);
 $('ui-editor-reset-element').addEventListener('click', resetSelectedUiElement);

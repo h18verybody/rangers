@@ -36,7 +36,7 @@
           </div>
         </div>
         <div class="menu-header-status"><span class="live-dot"></span> СВОБОДНЫЙ КОСМОС <i>·</i> SOLO / CO-OP ДО 8 ПИЛОТОВ</div>
-        <div class="menu-version-pill">0.5.32 <span>HUD EDITOR UPDATE</span></div>
+        <button id="menu-music-toggle" class="menu-music-toggle" type="button" aria-pressed="true">♫ МУЗЫКА ВКЛ.</button><div class="menu-version-pill">0.5.33 <span>BALANCE / AUDIO</span></div>
       </header>
 
       <nav class="menu-nav" aria-label="Главное меню">
@@ -44,6 +44,7 @@
         <button id="open-ship-select" class="menu-nav-button mobile-ship-select-button" type="button"><i>✦</i><span>Сменить корабль</span><b>›</b></button>
         <button id="open-controls" class="menu-nav-button" type="button"><i>⌨</i><span>Настройка управления</span><b>›</b></button>
         <button id="open-ui-editor" class="menu-nav-button" type="button"><i>▧</i><span>Настройка интерфейса</span><b>›</b></button>
+        <button class="menu-nav-button nav-only-lobbies" data-open-lobbies type="button"><i>☷</i><span>Список лобби</span><b>›</b></button>
         <div class="menu-nav-divider"></div>
         <div class="menu-nav-note menu-control-guide" aria-label="Краткое управление">
           <section class="menu-control-group">
@@ -71,7 +72,7 @@
           <input id="room-code" maxlength="5" placeholder="НАПРИМЕР: K7Q2M" autocomplete="off" />
           <label class="private-lobby-option" for="private-lobby"><input id="private-lobby" type="checkbox" /><span><b>Приватное лобби</b><small>Не показывать комнату в общем списке</small></span></label>
           <button id="join-button" class="menu-connect-button" type="submit">Создать / подключиться <span>↗</span></button>
-          <button id="open-lobbies" class="menu-nav-button menu-lobbies-button" type="button"><i>☷</i><span>Список лобби</span><b>›</b></button>
+          <button id="open-lobbies" data-open-lobbies class="menu-nav-button menu-lobbies-button menu-lobbies-desktop" type="button"><i>☷</i><span>Список лобби</span><b>›</b></button>
           <button id="solo-button" class="menu-nav-button menu-nav-primary menu-solo-secondary" type="button"><i>▶</i><span>Начать одиночную игру</span><b>↗</b></button>
           <button id="open-mode-select" class="menu-nav-button menu-modes-button" type="button"><i>◈</i><span>Режимы игры</span><b>›</b></button>
           <p class="menu-form-hint">Оставь код пустым, чтобы создать кооперативный сектор, или введи код друга.</p>
@@ -83,7 +84,7 @@
         <div class="menu-ship-heading"><div class="menu-section-title"><span>АНГАР · ДОК 07</span><b>ВЫБЕРИ КОРАБЛЬ ДЛЯ ВЫЛЕТА</b></div><p>Пять корпусов · пять стилей боя</p></div>
         <div id="ship-cards" class="ship-cards" aria-label="Выбор корпуса"></div>
       </section>
-      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.32</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
+      <footer class="menu-footer"><span>INDEPENDENT FAN-MADE PROJECT · 0.5.33</span><span>NODE.JS · WEBSOCKET REALTIME</span><span>ОРИГИНАЛЬНЫЕ ТЕКСТУРЫ НЕ ИСПОЛЬЗУЮТСЯ</span></footer>
     </div>
     <div id="lobbies-modal" class="settings-modal hidden" role="dialog" aria-modal="true" aria-labelledby="lobbies-title">
       <div class="settings-backdrop" data-close-lobbies></div>
@@ -207,14 +208,14 @@
     </section>
 
     <section id="ship-change-panel" class="ship-change-panel" data-ui-editable="ship-change" data-ui-label="Смена корабля" aria-label="Смена корабля у станции">
-      <div class="ship-change-panel-head"><span>АНГАР · ПЕРЕОСНАЩЕНИЕ</span><b id="ship-change-cost">10 000 РУДЫ</b></div>
+      <div class="ship-change-panel-head"><span>АНГАР · ПЕРЕОСНАЩЕНИЕ</span><b id="ship-change-cost">10 000 КРЕДИТОВ</b></div>
       <button id="ship-change-open" class="ship-change-open" type="button" aria-expanded="false" aria-controls="ship-change-picker">
         <span><b>Сменить корабль</b><small id="ship-change-hint">У станции · улучшения сбросятся</small></span><i>↗</i>
       </button>
     </section>
     <div id="ship-change-picker" class="ship-change-picker hidden" role="dialog" aria-modal="true" aria-label="Выбор нового корабля">
-      <header><div><b>ВЫБОР КОРПУСА</b><small id="ship-change-picker-cost">Стоимость: 10 000 ед. руды</small></div><button id="ship-change-close" type="button" aria-label="Закрыть выбор корабля">×</button></header>
-      <p>Смена списывает руду. Уровни орудий, двигателя и регенерации сбрасываются до начальных.</p>
+      <header><div><b>ВЫБОР КОРПУСА</b><small id="ship-change-picker-cost">Стоимость: 10 000 кр.</small></div><button id="ship-change-close" type="button" aria-label="Закрыть выбор корабля">×</button></header>
+      <p>Смена списывает кредиты. Уровни орудий, двигателя и регенерации сбрасываются до начальных.</p>
       <div id="ship-change-options" class="ship-change-options"></div>
       <footer><button id="ship-change-cancel" class="secondary-button" type="button">Отмена</button><button id="ship-change-confirm" class="primary-button" type="button" disabled>Подтвердить смену</button></footer>
     </div>
@@ -249,7 +250,7 @@
     <aside id="ui-editor-panel" class="ui-editor-panel hidden" role="dialog" aria-modal="true" aria-labelledby="ui-editor-title">
       <header class="ui-editor-header">
         <div><span class="eyebrow">ПЕРСОНАЛЬНАЯ КОМПОНОВКА</span><h2 id="ui-editor-title">РЕДАКТОР ИНТЕРФЕЙСА</h2></div>
-        <button id="ui-editor-close" class="settings-close" type="button" aria-label="Закрыть редактор">×</button>
+        <div class="ui-editor-header-actions"><button id="ui-editor-preview-toggle" class="secondary-button ui-editor-preview-toggle" type="button" aria-expanded="true">Скрыть редактор</button><button id="ui-editor-close" class="settings-close" type="button" aria-label="Закрыть редактор">×</button></div>
       </header>
       <p class="ui-editor-help">Настраивай каждый элемент: положение, размер, шрифт, прозрачность, слой и видимость. Можно переключать и редактировать профили ПК, планшета и телефона на любом устройстве. Все изменения сохраняются автоматически.</p>
       <div class="ui-editor-tools">
@@ -287,7 +288,9 @@
       </footer>
       <p id="ui-editor-status" class="ui-editor-status" aria-live="polite">Макет сохраняется автоматически.</p>
     </aside>
+    <button id="ui-editor-restore" class="ui-editor-restore hidden" type="button">⚙ Показать редактор</button>
   </main>
+  <audio id="menu-music" src="menu-ambient.ogg" loop preload="none"></audio>
   <script src="orientation-lock.js"></script>
   <script src="ships.js"></script>
   <script src="aim-utils.js"></script>

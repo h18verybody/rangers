@@ -4,8 +4,8 @@ const MAX_REPAIR_LEVEL = 50;
 const REPAIR_BASE_COST = 100;
 const REPAIR_COST_STEP = 40;
 const REPAIR_PER_LEVEL = 0.5;
-const SHIP_SWITCH_BASE_ORE = 10000;
-const SHIP_SWITCH_STEP_ORE = 10000;
+const SHIP_SWITCH_BASE_CREDITS = 10000;
+const SHIP_SWITCH_STEP_CREDITS = 10000;
 
 function clampRepairLevel(value) {
   const n = Number(value);
@@ -24,13 +24,35 @@ function repairRate(player, hull) {
 }
 
 /**
- * Ship replacement gets progressively more expensive: the first change costs
- * 10,000 ore, the second 20,000, the third 30,000, and so on. The count is
- * server-owned and belongs to the current room session.
+ * Ship replacement gets progressively more expensive in credits: 10,000 for
+ * the first change, then 20,000, 30,000, and so on. The count is server-owned.
  */
 function shipSwitchCost(shipChanges) {
   const completed = Number.isFinite(Number(shipChanges)) ? Math.max(0, Math.floor(Number(shipChanges))) : 0;
-  return SHIP_SWITCH_BASE_ORE + completed * SHIP_SWITCH_STEP_ORE;
+  return SHIP_SWITCH_BASE_CREDITS + completed * SHIP_SWITCH_STEP_CREDITS;
+}
+
+function shipFireDelayMultiplier(hull, currentSpeed, maxSpeed) {
+  const stats = hull?.stats || {};
+  const threshold = Number(stats.movingFireThreshold);
+  const multiplier = Number(stats.movingFireDelay);
+  if (!Number.isFinite(threshold) || !Number.isFinite(multiplier) || !(maxSpeed > 0)) return 1;
+  return currentSpeed >= maxSpeed * Math.max(0, Math.min(1, threshold))
+    ? Math.max(0.5, Math.min(1, multiplier)) : 1;
+}
+
+function incomingProjectileDamage(player, hull, damage) {
+  const amount = Math.max(0, Number(damage) || 0);
+  const stats = hull?.stats || {};
+  const multiplier = Number(stats.shieldDamageMultiplier);
+  if (!(Number(player?.shield) > 0) || !Number.isFinite(multiplier)) return amount;
+  return amount * Math.max(0.5, Math.min(1, multiplier));
+}
+
+function plasmaChainDamage(hull, weaponLevel, damage) {
+  const multiplier = Number(hull?.stats?.chainDamageMultiplier) || 0;
+  if (Number(weaponLevel) < 3 || multiplier <= 0) return 0;
+  return Math.max(0, Number(damage) || 0) * Math.min(0.75, multiplier);
 }
 
 /** Apply an authoritative, station-gated hull replacement to a player. */
@@ -48,14 +70,14 @@ function switchPlayerShip(player, targetHullId, shipTypes) {
 
   const changes = Number.isFinite(Number(player.shipChanges)) ? Math.max(0, Math.floor(Number(player.shipChanges))) : 0;
   const cost = shipSwitchCost(changes);
-  const ore = Math.max(0, Number(player.ore) || 0);
-  if (ore < cost) {
-    return { ok: false, message: `Смена корабля стоит ${cost.toLocaleString('ru-RU')} ед. руды. Недостаточно руды.` , cost };
+  const credits = Math.max(0, Number(player.credits) || 0);
+  if (credits < cost) {
+    return { ok: false, message: `Смена корабля стоит ${cost.toLocaleString('ru-RU')} кр. Недостаточно кредитов.`, cost };
   }
 
   const previousMaxShield = Math.max(1, Number(player.maxShield) || 1);
   const shieldRatio = Math.max(0, Math.min(1, (Number(player.shield) || 0) / previousMaxShield));
-  player.ore = ore - cost;
+  player.credits = credits - cost;
   player.hullId = targetHullId;
   player.color = target.color;
   player.maxShield = Math.max(1, Number(target.stats?.maxShield) || 30);
@@ -181,7 +203,8 @@ function updateArcadeFlight(player, input, dt, options = {}) {
 
 module.exports = {
   MAX_REPAIR_LEVEL, REPAIR_PER_LEVEL,
-  SHIP_SWITCH_BASE_ORE, SHIP_SWITCH_STEP_ORE,
+  SHIP_SWITCH_BASE_CREDITS, SHIP_SWITCH_STEP_CREDITS,
   clampRepairLevel, repairUpgradeCost, repairRate, shipSwitchCost, switchPlayerShip,
+  shipFireDelayMultiplier, incomingProjectileDamage, plasmaChainDamage,
   smoothTurnVelocity, wrapAngle, updateArcadeFlight
 };

@@ -2129,3 +2129,88 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
 .game-screen:not(.ui-edit-mode) #action-notice.show {
   display: block !important;
 }
+
+
+/* 0.5.33 — landscape menu density, music control and hideable HUD editor. */
+.menu-music-toggle {
+  min-height:30px; padding:5px 9px; border:1px solid rgba(112,202,235,.34);
+  background:rgba(5,24,39,.82); color:#a9eaff; font:700 9px ui-monospace,monospace;
+  letter-spacing:.04em; white-space:nowrap; cursor:pointer;
+}
+.menu-music-toggle[aria-pressed="false"] { color:#8ca3b1; border-color:rgba(124,155,172,.2); }
+.nav-only-lobbies { display:none; }
+.ui-editor-header-actions { display:flex; align-items:center; gap:7px; }
+.ui-editor-preview-toggle { min-height:28px; padding:5px 8px; font-size:8px; white-space:nowrap; }
+.ui-editor-restore {
+  position:absolute; z-index:230; right:calc(12px + var(--safe-right)); bottom:calc(12px + var(--safe-bottom));
+  min-height:40px; padding:8px 13px; border:1px solid rgba(107,213,248,.72);
+  background:rgba(5,25,42,.96); color:#c8f1ff; box-shadow:0 6px 26px rgba(0,0,0,.5);
+  font:800 10px ui-monospace,monospace; letter-spacing:.04em;
+}
+.game-screen.ui-editor-final-preview.ui-edit-mode::after { opacity:0 !important; }
+.game-screen.ui-editor-final-preview.ui-edit-mode [data-ui-editable] { outline:none !important; cursor:default !important; }
+.game-screen.ui-editor-final-preview.ui-edit-mode [data-ui-editable] * { pointer-events:auto !important; user-select:auto !important; }
+.game-screen.ui-editor-final-preview .ui-editor-sample { opacity:0 !important; visibility:hidden !important; pointer-events:none !important; }
+
+/* Phone menu in forced landscape: compact three-column workstation. */
+@media (pointer:coarse) and (orientation:landscape) and (max-height:620px),
+       (hover:none) and (orientation:landscape) and (max-height:620px) {
+  .join-screen { height:100svh; min-height:0; overflow:hidden !important; }
+  .menu-shell {
+    width:100%; height:100svh; min-height:0; padding:5px 7px;
+    display:grid; grid-template-columns:minmax(116px,.72fr) minmax(100px,1fr) minmax(238px,1.28fr);
+    grid-template-rows:35px minmax(0,1fr); gap:6px;
+  }
+  .menu-header { grid-column:1/-1; grid-row:1; min-height:0; padding:0 3px 4px; gap:6px; }
+  .menu-brand { gap:6px; }
+  .menu-brand .brand-mark { width:25px; height:25px; font-size:15px; }
+  .menu-brand .brand-orbit { width:25px; height:13px; }
+  .menu-brand .eyebrow,.menu-brand h1 em,.menu-header-status,.menu-version-pill { display:none !important; }
+  .menu-brand h1 { font-size:18px; line-height:1; }
+  .menu-music-toggle { min-height:25px; padding:3px 7px; font-size:7px; }
+  .menu-nav { grid-column:1; grid-row:2; display:grid; grid-template-columns:1fr; grid-auto-rows:minmax(32px,auto); align-content:start; gap:5px; padding:6px; overflow:hidden; }
+  .menu-nav .menu-control-guide,.menu-nav .menu-nav-divider { display:none !important; }
+  .menu-nav-button { min-height:34px; grid-template-columns:18px minmax(0,1fr) 9px; gap:4px; padding:4px 5px; font-size:8px; line-height:1.15; }
+  .menu-nav-button i { font-size:12px; }
+  .nav-only-lobbies { display:grid !important; }
+  .menu-lobbies-desktop { display:none !important; }
+  .menu-stage { grid-column:2; grid-row:2; min-height:0; overflow:hidden; }
+  .menu-ship-hero { width:85%; max-height:72%; }
+  .menu-pilot-panel { grid-column:3; grid-row:2; min-height:0; overflow:hidden; display:block; padding:6px; }
+  #join-form { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:5px; height:100%; align-content:start; }
+  #join-form .menu-section-title { grid-column:1/-1; margin:0; gap:2px; }
+  #join-form .menu-section-title span { font-size:6px; }
+  #join-form .menu-section-title b { font-size:9px; }
+  #join-form > label:not(.private-lobby-option) { display:none; }
+  #pilot-name,#room-code { min-width:0; height:32px; min-height:32px; margin:0; padding:0 7px; font-size:9px; }
+  .private-lobby-option { grid-column:1/-1; min-height:23px; margin:0; padding:2px 4px; }
+  .private-lobby-option small { display:none; }
+  .menu-connect-button { grid-column:1/-1; min-height:34px; padding:5px 8px; font-size:9px; }
+  #join-form .menu-lobbies-button,.menu-form-hint { display:none !important; }
+  .menu-solo-secondary,.menu-modes-button { min-height:32px; margin:0; padding:4px 6px; font-size:8px; }
+  .menu-solo-secondary { grid-column:1; }
+  .menu-modes-button { grid-column:2; }
+  #join-error { grid-column:1/-1; margin:0; font-size:8px; line-height:1.2; }
+  .menu-ship-selector,.menu-footer { display:none !important; }
+  .ui-editor-restore { min-height:34px; font-size:8px; }
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:620px) {
+  .ui-editor-panel { max-height:calc(100svh - 12px - var(--safe-top) - var(--safe-bottom)); }
+  .ui-editor-preview-toggle { min-height:26px; font-size:7px; }
+}
+
+@media (pointer:coarse) and (orientation:landscape) and (max-height:620px),
+       (hover:none) and (orientation:landscape) and (max-height:620px) {
+  .game-screen .top-bar {
+    left:50%; right:auto; top:calc(3px + var(--safe-top)); width:auto; max-width:calc(100vw - 16px - var(--safe-left) - var(--safe-right));
+    height:31px; min-height:31px; padding:2px 5px; gap:5px; justify-content:center;
+    border:1px solid rgba(125,181,212,.18); background:rgba(4,13,23,.68); backdrop-filter:blur(4px);
+  }
+  .game-screen .top-bar .game-brand { display:none !important; }
+  .game-screen .top-bar .sector-pill { position:static; transform:none; height:25px; padding:0 6px; gap:4px; font-size:7px; }
+  .game-screen .top-bar .sector-pill button { font-size:12px; }
+  .game-screen .top-actions { gap:4px; font-size:7px; }
+  .game-screen .top-actions .fps-display,.game-screen .top-actions .ping-display,.game-screen .top-actions #player-count { display:none !important; }
+  .game-screen .top-actions #leave-button { min-height:24px; padding:3px 6px; font-size:7px; }
+  .game-screen .mobile-ship-change-open { min-height:24px; padding:3px 6px; font-size:7px; }
+}

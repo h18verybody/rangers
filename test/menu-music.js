@@ -1,0 +1,14 @@
+ 'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const js = fs.readFileSync(path.join(__dirname, '..', 'game.js'), 'utf8');
+const track = path.join(__dirname, '..', 'menu-ambient.ogg');
+assert.ok(fs.existsSync(track) && fs.statSync(track).size > 100000, 'original generated menu music asset is bundled');
+assert.match(html, /id="menu-music" src="menu-ambient\.ogg"/, 'audio element points to bundled original music');
+assert.match(html, /id="menu-music-toggle"/, 'music has a visible menu control');
+assert.match(js, /MENU_MUSIC_PREF_KEY/, 'music enabled state persists across sessions');
+assert.match(js, /document\.addEventListener\('pointerdown', \(\) => startMenuMusic\(\)/, 'music starts after a permitted user gesture');
+assert.match(js, /stopMenuMusic\(\);/, 'music pauses when the gameplay starts');
+console.log('PASS: original looping menu soundtrack and persistent user toggle are wired');
