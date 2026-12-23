@@ -295,14 +295,11 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
 .menu-form-hint { color:#96b0c1; font-size:10px; line-height:1.45; margin:0; }
 .menu-pilot-form .error-line { color:#ff9daa; font-size:10px; line-height:1.4; min-height:0; margin:0; }
 .menu-ship-selector { grid-column:1 / 4; grid-row:3; min-height:0; padding:10px 13px; display:flex; flex-direction:column; gap:8px; overflow:hidden; }
-.menu-ship-heading { display:flex; justify-content:space-between; align-items:flex-end; gap:15px; }
-.menu-ship-heading .menu-section-title { margin:0; }
-.menu-ship-heading p { color:#89a7b9; font-size:10px; margin:0 4px 2px; }
 .ship-cards { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:9px; min-height:0; }
 .ship-card { min-height:104px; display:grid; grid-template-columns:92px 1fr; grid-template-rows:auto auto; align-items:center; gap:4px 8px; padding:6px 9px; border:1px solid rgba(113,181,212,.25); background:linear-gradient(120deg,rgba(14,39,58,.92),rgba(5,17,29,.9)); }
-.ship-card canvas { grid-row:1 / 3; width:92px; height:68px !important; }
+.ship-card canvas { grid-row:1 / 3; width:92px; height:80px !important; }
 .ship-card strong { align-self:end; color:#e7f4fa; font-size:11px; line-height:1.25; }
-.ship-card small { color:#b4cfde; font-size:9px; line-height:1.3; }
+.ship-card small { color:#b4cfde; font-size:9px; line-height:1.3; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 .ship-card em { display:none; }
 .ship-card.selected { border-color:#66dfff; background:linear-gradient(120deg,rgba(17,70,99,.95),rgba(5,22,37,.95)); box-shadow:0 0 18px rgba(70,199,244,.14),inset 0 0 0 1px rgba(113,221,255,.12); }
 .ship-card.selected strong { color:#9beaff; }
@@ -330,7 +327,14 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
   .menu-nav { padding:10px; }
   .menu-nav-note p { font-size:9px; }
   .ship-card { grid-template-columns:65px 1fr; padding:5px; }
-  .ship-card canvas { width:65px; }
+  .ship-card canvas { width:65px; height:58px !important; }
+}
+@media (max-width:1300px) and (min-width:821px) {
+  .menu-shell { grid-template-rows:62px minmax(0,1fr) 290px 18px; }
+  .menu-header-status { display:none; }
+  .ship-cards { grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
+  .ship-card { min-height:116px; grid-template-columns:96px minmax(0,1fr); padding:7px 9px; }
+  .ship-card canvas { width:96px; height:82px !important; }
 }
 @media (max-width:820px) {
   .join-screen { overflow:auto; }
@@ -371,7 +375,6 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
   .menu-pilot-panel { display:flex; padding:9px; }
   .menu-profile-hero img { width:85px; }
   .menu-ship-selector { min-height:170px; padding:8px; }
-  .menu-ship-heading p { display:none; }
   .ship-cards { grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; }
   .ship-card { min-height:100px; padding:3px; grid-template-rows:44px auto auto; }
   .ship-card canvas { height:44px !important; }
@@ -2387,6 +2390,11 @@ kbd { border:1px solid rgba(152,194,219,.28); background:rgba(8,22,35,.8); color
 .join-screen.ui-edit-mode .menu-ship-selector { min-height:130px; max-height:220px; overflow:auto; }
 .join-screen.ui-edit-mode .menu-ship-selector .ship-cards { display:flex !important; }
 .join-screen.ui-edit-mode .menu-ship-selector [data-ui-editable] { pointer-events:auto !important; }
+
+/* Preserve the full-resolution hangar art and let it fill the available stage. */
+@media (min-width:821px) {
+  .menu-ship-hero { width:min(52%,430px); max-height:68%; }
+}
 .join-screen.ui-edit-mode .menu-version-pill,
 .join-screen.ui-edit-mode .menu-control-guide { display:block !important; visibility:visible !important; }
 

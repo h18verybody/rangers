@@ -110,13 +110,26 @@ function addBullet(room, bullet) {
   return true;
 }
 
-function createAsteroids(count = 56) {
+function asteroidRadiusForOre(ore) { return 13 + Math.max(1, Math.min(10, Math.round(ore))) * 4.3; }
+function createAsteroids(count = 56, existing = []) {
   const out = [];
   for (let i = 0; i < count; i++) {
-    out.push({
-      id: makeId(), x: rand(100, WORLD.width - 100), y: rand(100, WORLD.height - 100),
-      r: rand(22, 56), hp: 3, maxHp: 3, ore: Math.floor(rand(2, 6)), spin: rand(-0.7, 0.7), seed: rand(0, 1000)
-    });
+    let asteroid = null;
+    for (let attempt = 0; attempt < 300; attempt++) {
+      const ore = Math.floor(rand(1, 11));
+      const r = asteroidRadiusForOre(ore);
+      const candidate = { id: makeId(), x: rand(r + 35, WORLD.width - r - 35), y: rand(r + 35, WORLD.height - r - 35), r, hp: 3, maxHp: 3, ore, red: Math.random() < 0.12, spin: rand(-0.7, 0.7), seed: rand(0, 1000) };
+      const clearsStations = STATION_SEEDS.every(station => {
+        const keepout = (station.base ? SAFE_ZONE.radius : 200) + r + 24;
+        return dist2(candidate, station) >= keepout * keepout;
+      });
+      const clearsAsteroids = [...existing, ...out].every(other => {
+        const minDistance = candidate.r + other.r + 20;
+        return dist2(candidate, other) >= minDistance * minDistance;
+      });
+      if (clearsStations && clearsAsteroids) { asteroid = candidate; break; }
+    }
+    if (asteroid) out.push(asteroid);
   }
   return out;
 }
@@ -452,7 +465,8 @@ function updateRoom(room, dt) {
     }
   }
   if (room.asteroids.length < 48 && Math.random() < 0.012) {
-    room.asteroids.push(...createAsteroids(2));
+    room.asteroids.push(...createAsteroids(Math.min(2, 48 - room.asteroids.length), room.asteroids));
+    room.asteroidVersion++;
   }
 
   for (const p of room.players.values()) {
@@ -484,6 +498,30 @@ function updateRoom(room, dt) {
     p.x = clamp(p.x + p.vx * dt, 28, WORLD.width - 28);
     p.y = clamp(p.y + p.vy * dt, 28, WORLD.height - 28);
 
+    // Asteroid ramming is authoritative and resolves overlap before the next snapshot.
+    for (const rock of room.asteroids) {
+      if (rock._dead) continue;
+      const dx = p.x - rock.x, dy = p.y - rock.y;
+      const distance = Math.hypot(dx, dy) || 0.001;
+      const contact = rock.r + 19;
+      if (distance >= contact) continue;
+      const nx = dx / distance, ny = dy / distance;
+      p.x = rock.x + nx * contact; p.y = rock.y + ny * contact;
+      const impactSpeed = Math.hypot(p.vx, p.vy);
+      const toward = p.vx * nx + p.vy * ny;
+      if (toward < 0) { p.vx -= 1.65 * toward * nx; p.vy -= 1.65 * toward * ny; }
+      if (now - (p.lastCollisionAt || 0) > 700 && impactSpeed > 55) {
+        p.lastCollisionAt = now;
+        const hull = SHIP_TYPES[p.hullId] || SHIP_TYPES.fast;
+        const incoming = GAME_RULES.incomingProjectileDamage(p, hull, Math.min(18, 5 + impactSpeed * 0.025));
+        const absorbed = Math.min(p.shield, incoming);
+        p.shield -= absorbed; p.hp -= Math.max(0, incoming - absorbed); p.lastDamageAt = now;
+        setNotice(p, 'Столкновение с астероидом!');
+        if (p.hp <= 0) { p.hp = 0; p.deaths++; p.respawnAt = now + 4200; setNotice(p, 'Корабль уничтожен при столкновении. Восстановление через 4 секунды.'); }
+      }
+      break;
+    }
+
     // Weapons and hostile projectiles are disabled inside the protected base perimeter.
     if (i.shoot && !isInsideSafeZone(p, room) && !(room.mode === 'siege' && room.siege?.outcome) && !(room.mode === 'blitz' && room.blitz?.outcome) && now >= p.fireAt) {
       const spread = p.weaponLevel >= 4 ? 0.035 : 0.018;
@@ -499,36 +537,53 @@ function updateRoom(room, dt) {
       const damage = (isMissile ? (Number(hull.stats.missileDamage) || 2) : regularMainDamage) * hull.stats.weaponDamage;
       const sideDamage = sideTierDamage * hull.stats.weaponDamage;
       const chainDamage = isMissile ? 0 : GAME_RULES.plasmaChainDamage(hull, p.weaponLevel, damage);
-      // Pigamar: levels 1-4 add one missile each; tier 5 fires five star-shaped warheads.
-      const missileCount = isMissile ? p.weaponLevel : 1;
-      const missileKind = isMissile && p.weaponLevel >= 5 ? 'star-missile' : 'missile';
-      for (let missileIndex = 0; missileIndex < missileCount; missileIndex++) {
-        const centered = missileIndex - (missileCount - 1) / 2;
-        const offset = missileCount === 1 ? 0 : centered * (p.weaponLevel >= 5 ? 0.19 : 0.12);
-        const aa = a + offset;
-        const sideOffset = missileCount === 1 ? 0 : centered * 8;
-        const perpendicularX = -Math.sin(aa), perpendicularY = Math.cos(aa);
-        addBullet(room, { id: makeId(), owner: p.id, team: 'player', kind: isMissile ? missileKind : (p.hullId === 'myoplasma' ? 'plasma' : 'bolt'),
-          weaponLevel: p.weaponLevel, speed: shotSpeed, homingRange: Number(hull.stats.missileRange) || 780,
-          homingTurnRate: Number(hull.stats.missileTurnRate) || 2.7, chainDamage: missileIndex === 0 ? chainDamage : 0,
-          chainRadius: Number(hull.stats.chainRadius) || 0,
-          x: p.x + Math.cos(aa) * 28 + perpendicularX * sideOffset, y: p.y + Math.sin(aa) * 28 + perpendicularY * sideOffset,
-          vx: p.vx * 0.25 + Math.cos(aa) * shotSpeed, vy: p.vy * 0.25 + Math.sin(aa) * shotSpeed,
-          life: isMissile ? 2.25 : 1.05, damage, radius: isMissile ? (p.weaponLevel >= 5 ? 8 : 6) : 4, angle: aa });
-      }
-      if (p.weaponLevel >= 3 && !isMissile) {
-        const side = 0.11;
-        for (const sign of [-1, 1]) {
-          const aa = a + sign * side;
-          addBullet(room, { id: makeId(), owner: p.id, team: 'player', kind: 'bolt', weaponLevel: p.weaponLevel, x: p.x + Math.cos(aa) * 23, y: p.y + Math.sin(aa) * 23,
-            vx: p.vx * 0.25 + Math.cos(aa) * 650, vy: p.vy * 0.25 + Math.sin(aa) * 650,
-            life: 0.9, damage: sideDamage, radius: 3, angle: aa });
+      const isShotgun = hull.stats.weaponStyle === 'shotgun';
+      if (isShotgun) {
+        const pelletCounts = [0, 5, 6, 7, 8, 9];
+        const pelletCount = pelletCounts[Math.max(1, Math.min(5, p.weaponLevel))];
+        const damageBudget = (regularMainDamage + (p.weaponLevel >= 3 ? sideTierDamage * 2 : 0)) * hull.stats.weaponDamage;
+        const halfArc = 0.30 + (p.weaponLevel - 1) * 0.035;
+        const pelletSpeed = 620;
+        for (let pellet = 0; pellet < pelletCount; pellet++) {
+          const centered = pellet - (pelletCount - 1) / 2;
+          const aa = a + centered * (halfArc * 2 / Math.max(1, pelletCount - 1)) + rand(-0.012, 0.012);
+          addBullet(room, { id: makeId(), owner: p.id, team: 'player', kind: 'pellet', weaponLevel: p.weaponLevel,
+            x: p.x + Math.cos(aa) * 25, y: p.y + Math.sin(aa) * 25,
+            vx: p.vx * 0.2 + Math.cos(aa) * pelletSpeed, vy: p.vy * 0.2 + Math.sin(aa) * pelletSpeed,
+            life: 0.66, damage: damageBudget / pelletCount, radius: 3, angle: aa });
+        }
+      } else {
+        // Pigamar: levels 1-4 add one missile each; tier 5 fires five star-shaped warheads.
+        const missileCount = isMissile ? p.weaponLevel : 1;
+        const missileKind = isMissile && p.weaponLevel >= 5 ? 'star-missile' : 'missile';
+        for (let missileIndex = 0; missileIndex < missileCount; missileIndex++) {
+          const centered = missileIndex - (missileCount - 1) / 2;
+          const offset = missileCount === 1 ? 0 : centered * (p.weaponLevel >= 5 ? 0.19 : 0.12);
+          const aa = a + offset;
+          const sideOffset = missileCount === 1 ? 0 : centered * 8;
+          const perpendicularX = -Math.sin(aa), perpendicularY = Math.cos(aa);
+          addBullet(room, { id: makeId(), owner: p.id, team: 'player', kind: isMissile ? missileKind : (p.hullId === 'myoplasma' ? 'plasma' : 'bolt'),
+            weaponLevel: p.weaponLevel, speed: shotSpeed, homingRange: Number(hull.stats.missileRange) || 780,
+            homingTurnRate: Number(hull.stats.missileTurnRate) || 2.7, chainDamage: missileIndex === 0 ? chainDamage : 0,
+            chainRadius: Number(hull.stats.chainRadius) || 0,
+            x: p.x + Math.cos(aa) * 28 + perpendicularX * sideOffset, y: p.y + Math.sin(aa) * 28 + perpendicularY * sideOffset,
+            vx: p.vx * 0.25 + Math.cos(aa) * shotSpeed, vy: p.vy * 0.25 + Math.sin(aa) * shotSpeed,
+            life: isMissile ? 2.25 : 1.05, damage, radius: isMissile ? (p.weaponLevel >= 5 ? 8 : 6) : 4, angle: aa });
+        }
+        if (p.weaponLevel >= 3 && !isMissile) {
+          const side = 0.11;
+          for (const sign of [-1, 1]) {
+            const aa = a + sign * side;
+            addBullet(room, { id: makeId(), owner: p.id, team: 'player', kind: 'bolt', weaponLevel: p.weaponLevel, x: p.x + Math.cos(aa) * 23, y: p.y + Math.sin(aa) * 23,
+              vx: p.vx * 0.25 + Math.cos(aa) * 650, vy: p.vy * 0.25 + Math.sin(aa) * 650,
+              life: 0.9, damage: sideDamage, radius: 3, angle: aa });
+          }
         }
       }
       const baseDelay = Math.max(100, 255 - p.weaponLevel * 22);
       const currentSpeed = Math.hypot(p.vx, p.vy);
       const movingFire = GAME_RULES.shipFireDelayMultiplier(hull, currentSpeed, maxSpeed);
-      p.fireAt = now + baseDelay * hull.stats.fireDelay * movingFire;
+      p.fireAt = now + Math.max(isShotgun ? 285 : 100, baseDelay * hull.stats.fireDelay * movingFire);
     }
   }
 
@@ -618,6 +673,32 @@ function updateRoom(room, dt) {
   if (room.mode === 'siege' && room.siege?.phase === 'boss' && room.siege.bossId) {
     const boss = room.enemies.find(e => e.id === room.siege.bossId);
     room.siege.bossHp = boss ? Math.max(0, boss.hp) : 0;
+  }
+
+  // Ships ram each other after enemy movement; separate both bodies to prevent sticking.
+  for (const enemy of room.enemies) {
+    for (const p of room.players.values()) {
+      if (p.hp <= 0 || isInsideSafeZone(p, room)) continue;
+      const dx = p.x - enemy.x, dy = p.y - enemy.y;
+      const distance = Math.hypot(dx, dy) || 0.001;
+      const contact = enemy.radius + 19;
+      if (distance >= contact) continue;
+      const nx = dx / distance, ny = dy / distance;
+      p.x = enemy.x + nx * contact; p.y = enemy.y + ny * contact;
+      const relative = (p.vx - enemy.vx) * nx + (p.vy - enemy.vy) * ny;
+      if (relative < 0) { p.vx -= 1.45 * relative * nx; p.vy -= 1.45 * relative * ny; enemy.vx += .45 * relative * nx; enemy.vy += .45 * relative * ny; }
+      if (now - (p.lastCollisionAt || 0) > 700 && Math.abs(relative) > 60) {
+        p.lastCollisionAt = now;
+        const hull = SHIP_TYPES[p.hullId] || SHIP_TYPES.fast;
+        const incoming = GAME_RULES.incomingProjectileDamage(p, hull, Math.min(22, 7 + Math.abs(relative) * 0.03));
+        const absorbed = Math.min(p.shield, incoming);
+        p.shield -= absorbed; p.hp -= Math.max(0, incoming - absorbed); p.lastDamageAt = now;
+        enemy.hp = Math.max(0, enemy.hp - Math.min(2, Math.abs(relative) * 0.004));
+        setNotice(p, 'Столкновение с вражеским кораблём!');
+        if (p.hp <= 0) { p.hp = 0; p.deaths++; p.respawnAt = now + 4200; }
+        if (enemy.hp <= 0) awardEnemyDefeat(room, enemy, p, now);
+      }
+    }
   }
 
   // Projectile movement and collisions.
@@ -732,7 +813,7 @@ function getRoomSnapshot(room) {
       score: p.score, deaths: p.deaths, respawnIn: p.hp <= 0 ? Math.max(0, p.respawnAt - Date.now()) : 0
     })),
     enemies: room.enemies.map(e => ({ id: e.id, type: e.type, x: e.x, y: e.y, vx: e.vx, vy: e.vy, angle: e.angle, hp: e.hp, maxHp: e.maxHp, radius: e.radius })),
-    asteroids: room.asteroids.map(a => ({ id: a.id, x: a.x, y: a.y, r: a.r, hp: a.hp, maxHp: a.maxHp, seed: a.seed })),
+    asteroids: room.asteroids.map(a => ({ id: a.id, x: a.x, y: a.y, r: a.r, hp: a.hp, maxHp: a.maxHp, ore: a.ore, red: a.red === true, seed: a.seed })),
     bullets: room.bullets.map(b => ({ id: b.id, team: b.team, kind: b.kind || 'bolt', weaponLevel: b.weaponLevel || 1, x: b.x, y: b.y, vx: b.vx, vy: b.vy, angle: b.angle, radius: b.radius })),
     stations: room.stations,
     playerCount: room.players.size,

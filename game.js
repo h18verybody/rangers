@@ -177,6 +177,7 @@ let pingStartedAt = 0;
 let latestPingMs = null;
 const explosionEffects = [];
 const asteroidShatterEffects = [];
+const asteroidBlastEffects = [];
 let netErrorAt = 0;
 let lastInputSentAt = 0;
 let realtimeSocket = null;
@@ -221,6 +222,15 @@ const engineNozzleLayout = {
   pigamar: [[-.15,.42],[.15,.42]]
 };
 const asteroidSpriteCache = new Map();
+const asteroidExplosionFrames = { normal: [], red: [] };
+for (const variant of Object.keys(asteroidExplosionFrames)) {
+  for (let frame = 1; frame <= 6; frame++) {
+    const image = new Image();
+    image.decoding = 'async';
+    image.src = `asteroid-explosions/${variant}-${String(frame).padStart(2, '0')}.webp`;
+    asteroidExplosionFrames[variant].push(image);
+  }
+}
 const asteroidTexture = new Image();
 asteroidTexture.decoding = 'async';
 asteroidTexture.src = 'asteroid-lava.png';
@@ -250,9 +260,8 @@ const MAX_GAMEPLAY_SHIP_TEXTURE_SIDE = 256;
 function buildShipGameplayTexture(hullId, image) {
   if (!image || !image.naturalWidth || !image.naturalHeight) return;
   // In-flight ships are drawn at <=150 CSS px on desktop. A 256px cached
-  // gameplay bitmap keeps more than enough sampling detail while avoiding
-  // uploading five ~1K source images into the live frame renderer. The full
-  // originals remain untouched for the hangar/menu preview.
+  // gameplay bitmap keeps enough sampling detail while limiting renderer
+  // memory; the full originals remain available for menu and hangar previews.
   const sourceMax = Math.max(image.naturalWidth, image.naturalHeight);
   const scale = Math.min(1, MAX_GAMEPLAY_SHIP_TEXTURE_SIDE / sourceMax);
   const texture = document.createElement('canvas');
@@ -531,7 +540,7 @@ function renderShipCardsInto(container, selectedId, onSelect, options = {}) {
     <button class="ship-card${ship.id === selectedId ? ' selected' : ''}" type="button" data-hull="${ship.id}" style="--ship-accent:${ship.color}" aria-pressed="${ship.id === selectedId}">
       <canvas width="${previewWidth}" height="${previewHeight}" data-ship-preview="${ship.id}" aria-hidden="true"></canvas>
       <strong>${escapeHtml(ship.name)}</strong>
-      <small title="${escapeHtml(`${ship.skillName}: ${ship.skillDescription}`)}">${escapeHtml(ship.bonus)}</small>
+      <small title="${escapeHtml(`${ship.bonus} · ${ship.skillName}: ${ship.skillDescription}`)}">${escapeHtml(ship.bonus)}</small>
       ${includeClass ? `<em>${escapeHtml(ship.className.toUpperCase())}</em>` : ''}
     </button>`).join('');
 
@@ -543,9 +552,7 @@ function renderShipCardsInto(container, selectedId, onSelect, options = {}) {
     const insetX = Math.max(12, preview.width * .08);
     const insetY = Math.max(8, preview.height * .08);
     // Keep the existing desktop hangar preview geometry pixel-identical.
-    const scale = includeClass
-      ? Math.min(312 / sw, 144 / sh)
-      : Math.min((preview.width - insetX * 2) / sw, (preview.height - insetY * 2) / sh);
+    const scale = Math.min((preview.width - insetX * 2) / sw, (preview.height - insetY * 2) / sh);
     pctx.drawImage(sprite, (preview.width - sw * scale) / 2, (preview.height - sh * scale) / 2, sw * scale, sh * scale);
   }
   container.querySelectorAll('[data-hull]').forEach((button) => {
@@ -574,7 +581,7 @@ function renderShipSelector() {
   renderShipCardsInto($('ship-cards'), selectedHull, (hullId) => {
     selectedHull = hullId;
     updateSelectedHull();
-  }, { previewWidth: 360, previewHeight: 168, includeClass: true });
+  }, { previewWidth: 180, previewHeight: 154, includeClass: true });
   if (!$('ship-select-modal').classList.contains('hidden')) renderMobileShipPicker();
   updateSelectedHull();
 }
@@ -1347,7 +1354,14 @@ function renderHud() {
   $('weapon-cost').style.color = tierColor;
   const weaponButton = document.querySelector('[data-action="weapon"]');
   weaponButton?.style.setProperty('--tier-color', tierColor);
-  if (me.hullId === 'pigamar') {
+  if (me.hullId === 'aegis') {
+    const pelletCount = 4 + me.weaponLevel;
+    const spreadDegrees = Math.round((.60 + (me.weaponLevel - 1) * .07) * 180 / Math.PI);
+    $('weapon-effect').textContent = `Дробовик · ${pelletCount} дробин · веер ${spreadDegrees}°`;
+    $('weapon-cost').textContent = me.weaponLevel >= 5
+      ? 'МАКС. УРОВЕНЬ · 9 ДРОБИН'
+      : `${180 * me.weaponLevel} кр. · следующий ур. ${me.weaponLevel + 1}`;
+  } else if (me.hullId === 'pigamar') {
     const missileCount = me.weaponLevel;
     const missileSpeed = Math.round(360 * (1 + .25 * (me.weaponLevel - 1)));
     $('weapon-effect').textContent = me.weaponLevel >= 5
@@ -1652,6 +1666,7 @@ function getAsteroidSprite(a) {
     g.save();
     g.translate(center, center);
     g.rotate((a.seed || 0) * .013);
+    if (a.red) g.filter = 'hue-rotate(330deg) saturate(1.8) brightness(.92)';
     g.drawImage(asteroidTexture, -w / 2, -h / 2, w, h);
     g.restore();
   } else {
@@ -1679,15 +1694,21 @@ function drawAsteroid(a, camera) {
   const margin = worldCullMargin(r + 20);
   if (p.x < -margin || p.y < -margin || p.x > canvasW + margin || p.y > canvasH + margin) return;
   const sprite = getAsteroidSprite(a);
-  const spin = ((a.seed || 0) % 2 ? 1 : -1) * performance.now() * .000012;
+  const seed = Number(a.seed) || 0;
+  const phase = seed * .017;
+  const now = performance.now();
+  const spinDirection = seed % 2 ? 1 : -1;
+  const spin = spinDirection * now * (.000026 + (Math.abs(seed) % 5) * .000005);
+  const bobRate = .00072 + (Math.abs(seed) % 4) * .00009;
+  const bob = Math.sin(now * bobRate + phase) * Math.min(4.5, Math.max(1.4, r * .055));
   ctx.save();
-  ctx.translate(p.x, p.y);
+  ctx.translate(p.x, p.y + bob);
   ctx.rotate(spin);
   ctx.drawImage(sprite, -sprite.width / 2, -sprite.height / 2);
   ctx.restore();
   if (a.hp < a.maxHp) {
-    ctx.fillStyle = 'rgba(0,0,0,.62)'; ctx.fillRect(p.x - 19, p.y + r + 6, 38, 3);
-    ctx.fillStyle = '#d7b17b'; ctx.fillRect(p.x - 19, p.y + r + 6, 38 * a.hp / a.maxHp, 3);
+    ctx.fillStyle = 'rgba(0,0,0,.62)'; ctx.fillRect(p.x - 19, p.y + bob + r + 6, 38, 3);
+    ctx.fillStyle = '#d7b17b'; ctx.fillRect(p.x - 19, p.y + bob + r + 6, 38 * a.hp / a.maxHp, 3);
   }
 }
 
@@ -1960,6 +1981,7 @@ function getBulletSprite(kind, color) {
   const missile = kind === 'missile' || kind === 'star-missile';
   const starMissile = kind === 'star-missile';
   const plasma = kind === 'plasma';
+  const pellet = kind === 'pellet';
   const c = document.createElement('canvas');
   c.width = 128; c.height = 44;
   const g = c.getContext('2d');
@@ -1969,8 +1991,8 @@ function getBulletSprite(kind, color) {
   trail.addColorStop(.55, `${color}66`);
   trail.addColorStop(1, color);
   g.strokeStyle = trail;
-  g.lineWidth = missile ? 5 : 3;
-  g.beginPath(); g.moveTo(6, oy); g.lineTo(ox, oy); g.stroke();
+    g.lineWidth = missile ? 5 : pellet ? 1.8 : 3;
+  g.beginPath(); g.moveTo(pellet ? 78 : 6, oy); g.lineTo(ox, oy); g.stroke();
 
   if (starMissile) {
     g.fillStyle = '#ff344d'; g.strokeStyle = '#ffd8d8'; g.lineWidth = 1.1;
@@ -1991,10 +2013,10 @@ function getBulletSprite(kind, color) {
     g.beginPath(); g.moveTo(ox - 7, oy - 2.5); g.lineTo(ox - 14, oy - 5); g.lineTo(ox - 11, oy); g.closePath(); g.fill();
     g.beginPath(); g.moveTo(ox - 7, oy + 2.5); g.lineTo(ox - 14, oy + 5); g.lineTo(ox - 11, oy); g.closePath(); g.fill();
   } else {
-    const radius = plasma ? 4.1 : 3.1;
-    const glow = g.createRadialGradient(ox, oy, 1, ox, oy, radius * 3.4);
+    const radius = plasma ? 4.1 : pellet ? 2.25 : 3.1;
+    const glow = g.createRadialGradient(ox, oy, 1, ox, oy, radius * (pellet ? 2.8 : 3.4));
     glow.addColorStop(0, '#ffffff'); glow.addColorStop(.25, color); glow.addColorStop(1, `${color}00`);
-    g.fillStyle = glow; g.beginPath(); g.arc(ox, oy, radius * 3.4, 0, Math.PI * 2); g.fill();
+    g.fillStyle = glow; g.beginPath(); g.arc(ox, oy, radius * (pellet ? 2.8 : 3.4), 0, Math.PI * 2); g.fill();
     g.fillStyle = '#f4fdff'; g.beginPath(); g.arc(ox, oy, radius * .7, 0, Math.PI * 2); g.fill();
   }
   const result = { canvas: c, ox, oy };
@@ -2088,8 +2110,8 @@ function createAsteroidShatter(asteroid) {
   const count = 8 + Math.floor(Math.random() * 5);
   const shards = Array.from({ length: count }, (_, index) => {
     const angle = Math.PI * 2 * index / count + (Math.random() - .5) * .45;
-    const speed = 42 + Math.random() * 125;
-    const size = baseRadius * (.16 + Math.random() * .22);
+    const speed = 48 + Math.random() * 190;
+    const size = baseRadius * (.12 + Math.random() * .27);
     const sides = 4 + Math.floor(Math.random() * 3);
     const points = Array.from({ length: sides }, (_, pointIndex) => {
       const a = pointIndex / sides * Math.PI * 2;
@@ -2103,11 +2125,99 @@ function createAsteroidShatter(asteroid) {
       angle: Math.random() * Math.PI * 2,
       spin: (Math.random() - .5) * 7,
       points,
-      color: ['#59636a', '#73736e', '#8b7662', '#4b5962', '#a16b42'][Math.floor(Math.random() * 5)],
+      color: asteroid.red
+        ? ['#5b2228', '#8e3037', '#c34a42', '#53252d', '#ed684d'][Math.floor(Math.random() * 5)]
+        : ['#59636a', '#73736e', '#8b7662', '#4b5962', '#a16b42'][Math.floor(Math.random() * 5)],
       size
     };
   });
-  asteroidShatterEffects.push({ x: asteroid.x, y: asteroid.y, bornAt: performance.now(), duration: 1050, shards });
+  asteroidShatterEffects.push({ x: asteroid.x, y: asteroid.y, bornAt: performance.now(), duration: 1050, shards, red: asteroid.red === true });
+  if (asteroidBlastEffects.length >= 8) asteroidBlastEffects.shift();
+  const red = asteroid.red === true;
+  const particles = [];
+  for (let i = 0; i < 76; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const kind = i < 22 ? 'smoke' : i < 48 ? 'debris' : 'spark';
+    particles.push({
+      kind, angle,
+      speed: kind === 'smoke' ? 25 + Math.random() * 105 : kind === 'debris' ? 80 + Math.random() * 260 : 150 + Math.random() * 420,
+      delay: kind === 'smoke' ? 90 + Math.random() * 260 : Math.random() * 120,
+      size: kind === 'smoke' ? baseRadius * (.38 + Math.random() * .66) : baseRadius * (kind === 'debris' ? (.09 + Math.random() * .2) : (.025 + Math.random() * .07)),
+      rotation: Math.random() * Math.PI * 2,
+      spin: (Math.random() - .5) * 8,
+      colorIndex: Math.floor(Math.random() * 4)
+    });
+  }
+  asteroidBlastEffects.push({ x: asteroid.x, y: asteroid.y, bornAt: performance.now(), duration: red ? 1850 : 1550, radius: baseRadius, red, artIndex: Math.floor(Math.random() * 6), rotation: (Math.random() - .5) * .32, particles });
+}
+
+function drawAsteroidBlasts(now, camera) {
+  const ordinaryFire = ['#fff1c1', '#ffd16d', '#ff873b', '#a94622'];
+  const redFire = ['#fff0e8', '#ff9c91', '#fa3c51', '#7f1734'];
+  for (let i = asteroidBlastEffects.length - 1; i >= 0; i--) {
+    const effect = asteroidBlastEffects[i];
+    const age = now - effect.bornAt;
+    if (age >= effect.duration) { asteroidBlastEffects.splice(i, 1); continue; }
+    const t = age / effect.duration;
+    const origin = worldToScreen(effect.x, effect.y, camera);
+    const base = effect.radius;
+    const frames = asteroidExplosionFrames[effect.red ? 'red' : 'normal'];
+    const image = frames[effect.artIndex];
+    const growth = 1 - Math.exp(-t * 5.2);
+    const size = base * (2.15 + growth * 5.35);
+    const fade = Math.min(1, (1 - t) * 2.15);
+    ctx.save();
+    // The supplied cinematic burst art carries the fire, smoke and rock detail.
+    // Grow it from the asteroid core, then let its transparent edges fade away.
+    if (image?.complete && image.naturalWidth > 0) {
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.globalCompositeOperation = 'screen';
+      ctx.translate(origin.x, origin.y);
+      ctx.rotate(effect.rotation);
+      ctx.drawImage(image, -size / 2, -size / 2, size, size);
+      ctx.restore();
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    const flash = Math.max(0, 1 - age / 190);
+    if (flash > 0) {
+      const flashRadius = base * (.2 + flash * .42);
+      const flashGradient = ctx.createRadialGradient(origin.x, origin.y, 0, origin.x, origin.y, flashRadius);
+      flashGradient.addColorStop(0, `rgba(255,255,231,${flash})`);
+      flashGradient.addColorStop(.28, effect.red ? `rgba(255,104,101,${flash * .92})` : `rgba(255,201,101,${flash * .92})`);
+      flashGradient.addColorStop(1, 'rgba(255,80,30,0)');
+      ctx.globalAlpha = 1; ctx.fillStyle = flashGradient;
+      ctx.beginPath(); ctx.arc(origin.x, origin.y, flashRadius, 0, Math.PI * 2); ctx.fill();
+    }
+    for (const particle of effect.particles) {
+      const elapsed = age - particle.delay;
+      if (elapsed <= 0) continue;
+      const life = Math.min(1, elapsed / (effect.duration - particle.delay));
+      const distance = particle.speed * (elapsed / 1000);
+      const px = origin.x + Math.cos(particle.angle) * distance;
+      const py = origin.y + Math.sin(particle.angle) * distance + elapsed * elapsed * .000018;
+      const fade = Math.max(0, 1 - life);
+      ctx.globalAlpha = fade * (particle.kind === 'smoke' ? .31 : .95);
+      if (particle.kind === 'smoke') {
+        ctx.fillStyle = effect.red ? '#6a2935' : '#625047';
+        const puff = particle.size * (.34 + life * .9);
+        ctx.beginPath(); ctx.ellipse(px, py, puff, puff * .72, particle.rotation + particle.spin * life, 0, Math.PI * 2); ctx.fill();
+      } else if (particle.kind === 'debris') {
+        const palette = effect.red ? ['#401d27', '#842d39', '#c34a43', '#5b3035'] : ['#39383a', '#5b5048', '#937052', '#443d39'];
+        const size = particle.size * (1 - life * .38);
+        ctx.save(); ctx.translate(px, py); ctx.rotate(particle.rotation + particle.spin * life);
+        ctx.fillStyle = palette[particle.colorIndex]; ctx.strokeStyle = effect.red ? 'rgba(255,103,88,.78)' : 'rgba(255,186,111,.72)';
+        ctx.lineWidth = Math.max(.7, size * .08); ctx.beginPath();
+        ctx.moveTo(-size, -size * .35); ctx.lineTo(-size * .25, -size); ctx.lineTo(size * .82, -size * .58); ctx.lineTo(size, size * .22); ctx.lineTo(size * .12, size * .83); ctx.lineTo(-size * .7, size * .54); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+      } else {
+        const palette = effect.red ? redFire : ordinaryFire;
+        ctx.strokeStyle = palette[particle.colorIndex]; ctx.lineWidth = Math.max(1, particle.size * (1 - life * .55));
+        const tail = Math.min(25, particle.speed * .035);
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - Math.cos(particle.angle) * tail, py - Math.sin(particle.angle) * tail); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
 }
 
 function drawAsteroidShatters(now, camera) {
@@ -2128,7 +2238,7 @@ function drawAsteroidShatters(now, camera) {
       ctx.rotate(shard.angle + shard.spin * t);
       ctx.globalAlpha = Math.max(0, 1 - t * .92);
       ctx.fillStyle = shard.color;
-      ctx.strokeStyle = t < .32 ? 'rgba(255,157,76,.9)' : 'rgba(26,31,35,.85)';
+      ctx.strokeStyle = t < .32 ? (effect.red ? 'rgba(255,72,61,.95)' : 'rgba(255,157,76,.9)') : 'rgba(26,31,35,.85)';
       ctx.lineWidth = Math.max(.7, 1.5 * (1 - t));
       ctx.beginPath();
       shard.points.forEach((point, pointIndex) => {
@@ -2200,6 +2310,7 @@ function draw(now) {
     drawShip(predict(p), camera, false);
   }
   drawExplosions(now, camera);
+  drawAsteroidBlasts(now, camera);
   drawAsteroidShatters(now, camera);
   drawWorldBoundary(camera);
   ctx.restore();
