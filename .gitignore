@@ -1,4 +1,6 @@
 .DS_Store
 *.log
-node_modules/
-.env
+/node_modules/
+/.env*
+!/.env.example
+/predel-space-rangers-0.5.18/

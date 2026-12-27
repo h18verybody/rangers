@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: predel-rangers-backend
+    runtime: node
+    branch: main
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ALLOWED_ORIGINS
+        value: https://h18verybody.github.io

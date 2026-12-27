@@ -1,0 +1,76 @@
+name: Validate and deploy Predel
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: predel-pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Check JavaScript syntax
+        run: npm run check
+      - name: Run project tests
+        run: npm test
+
+  deploy-pages:
+    if: github.event_name != 'pull_request'
+    needs: validate
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Prepare static frontend
+        env:
+          PREDEL_BACKEND_URL: ${{ vars.PREDEL_BACKEND_URL }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$PREDEL_BACKEND_URL" ]]; then
+            echo '::error::Set repository variable PREDEL_BACKEND_URL to the Render service URL (for example https://predel-rangers-backend.onrender.com).'
+            exit 1
+          fi
+          mkdir -p _site/menu-backgrounds
+          cp index.html style.css game.js ships.js aim-utils.js orientation-lock.js backend-config.js \
+            favicon.svg manifest.webmanifest pwa-icon-192.png pwa-icon-512.png \
+            menu-ambient.ogg asteroid-lava.png asteroid-explosion-normal.gif asteroid-explosion-red.gif \
+            base-helios-059.webp menu-purple-space.webp space-nebula.jpg \
+            ship-aegis-058.webp ship-combat-058.webp ship-fast-058.webp ship-pigamar-058.webp ship-repair-058.webp \
+            upgrade-engine.webp upgrade-repair.webp upgrade-sell.webp upgrade-weapon.webp _site/
+          cp menu-backgrounds/*.png _site/menu-backgrounds/
+          node -e "require('fs').writeFileSync('_site/backend-config.js', 'window.PREDEL_BACKEND_URL = ' + JSON.stringify((process.env.PREDEL_BACKEND_URL || '').replace(/\\/+$/, '')) + ';\\n')"
+          touch _site/.nojekyll
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,6 +1,11 @@
 'use strict';
 
 const $ = (id) => document.getElementById(id);
+const BACKEND_ORIGIN = String(window.PREDEL_BACKEND_URL || '').trim().replace(/\/+$/, '');
+const API_BASE_URL = BACKEND_ORIGIN;
+const WS_BASE_URL = BACKEND_ORIGIN
+  ? BACKEND_ORIGIN.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:')
+  : `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`;
 const canvas = $('game-canvas');
 const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
 const radar = $('radar');
@@ -222,14 +227,11 @@ const engineNozzleLayout = {
   pigamar: [[-.15,.42],[.15,.42]]
 };
 const asteroidSpriteCache = new Map();
-const asteroidExplosionFrames = { normal: [], red: [] };
-for (const variant of Object.keys(asteroidExplosionFrames)) {
-  for (let frame = 1; frame <= 6; frame++) {
-    const image = new Image();
-    image.decoding = 'async';
-    image.src = `asteroid-explosions/${variant}-${String(frame).padStart(2, '0')}.webp`;
-    asteroidExplosionFrames[variant].push(image);
-  }
+const ASTEROID_EXPLOSION_GIFS = { normal: 'asteroid-explosion-normal.gif', red: 'asteroid-explosion-red.gif' };
+for (const src of Object.values(ASTEROID_EXPLOSION_GIFS)) {
+  const preload = new Image();
+  preload.decoding = 'async';
+  preload.src = src;
 }
 const asteroidTexture = new Image();
 asteroidTexture.decoding = 'async';
@@ -367,7 +369,7 @@ async function api(url, data, method = 'POST') {
   const options = data === undefined ? { method: 'GET', cache: 'no-store' } : {
     method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), cache: 'no-store'
   };
-  const response = await fetch(url, options);
+  const response = await fetch(`${API_BASE_URL}${url}`, options);
   let result;
   try { result = await response.json(); } catch { result = {}; }
   if (!response.ok) throw new Error(result.error || `Ошибка сети: ${response.status}`);
@@ -449,8 +451,7 @@ function applyRealtimeState(fresh) {
 
 function connectRealtime() {
   return new Promise((resolve, reject) => {
-    const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${scheme}//${location.host}/ws`);
+    const ws = new WebSocket(`${WS_BASE_URL}/ws`);
     realtimeSocket = ws;
     let settled = false;
     const timeout = setTimeout(() => {
@@ -859,7 +860,7 @@ async function refreshLobbies() {
   const count = $('lobbies-count');
   list.innerHTML = '<p class="lobbies-empty">Сканирование доступных секторов…</p>';
   try {
-    const response = await fetch('/api/lobbies', { cache: 'no-store' });
+    const response = await fetch(`${API_BASE_URL}/api/lobbies`, { cache: 'no-store' });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Ошибка получения списка.');
     const lobbies = Array.isArray(result.lobbies) ? result.lobbies : [];
@@ -2134,6 +2135,9 @@ function createAsteroidShatter(asteroid) {
   asteroidShatterEffects.push({ x: asteroid.x, y: asteroid.y, bornAt: performance.now(), duration: 1050, shards, red: asteroid.red === true });
   if (asteroidBlastEffects.length >= 8) asteroidBlastEffects.shift();
   const red = asteroid.red === true;
+  const image = new Image();
+  image.decoding = 'async';
+  image.src = ASTEROID_EXPLOSION_GIFS[red ? 'red' : 'normal'];
   const particles = [];
   for (let i = 0; i < 76; i++) {
     const angle = Math.random() * Math.PI * 2;
@@ -2148,7 +2152,7 @@ function createAsteroidShatter(asteroid) {
       colorIndex: Math.floor(Math.random() * 4)
     });
   }
-  asteroidBlastEffects.push({ x: asteroid.x, y: asteroid.y, bornAt: performance.now(), duration: red ? 1850 : 1550, radius: baseRadius, red, artIndex: Math.floor(Math.random() * 6), rotation: (Math.random() - .5) * .32, particles });
+  asteroidBlastEffects.push({ x: asteroid.x, y: asteroid.y, bornAt: performance.now(), duration: 1960, radius: baseRadius, red, image, rotation: (Math.random() - .5) * .32, particles });
 }
 
 function drawAsteroidBlasts(now, camera) {
@@ -2158,21 +2162,14 @@ function drawAsteroidBlasts(now, camera) {
     const effect = asteroidBlastEffects[i];
     const age = now - effect.bornAt;
     if (age >= effect.duration) { asteroidBlastEffects.splice(i, 1); continue; }
-    const t = age / effect.duration;
     const origin = worldToScreen(effect.x, effect.y, camera);
     const base = effect.radius;
-    const frames = asteroidExplosionFrames[effect.red ? 'red' : 'normal'];
-    const image = frames[effect.artIndex];
-    const growth = 1 - Math.exp(-t * 5.2);
-    const size = base * (2.15 + growth * 5.35);
-    const fade = Math.min(1, (1 - t) * 2.15);
+    const image = effect.image;
+    const size = base * 7.5;
     ctx.save();
-    // The supplied cinematic burst art carries the fire, smoke and rock detail.
-    // Grow it from the asteroid core, then let its transparent edges fade away.
+    // The per-explosion GIF supplies its own growth, smoke and fade animation.
     if (image?.complete && image.naturalWidth > 0) {
       ctx.save();
-      ctx.globalAlpha = fade;
-      ctx.globalCompositeOperation = 'screen';
       ctx.translate(origin.x, origin.y);
       ctx.rotate(effect.rotation);
       ctx.drawImage(image, -size / 2, -size / 2, size, size);

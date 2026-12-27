@@ -18,6 +18,7 @@ const BLITZ_RULES = require('./blitz-rules.js');
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || '0.0.0.0';
+const ALLOWED_ORIGINS = new Set(String(process.env.ALLOWED_ORIGINS || '').split(',').map(origin => origin.trim()).filter(Boolean));
 const WORLD = { width: 3200, height: 2400 };
 const MAX_PLAYERS = 8;
 const MAX_ROOMS = Math.max(1, Number.parseInt(process.env.MAX_ROOMS || '32', 10) || 32);
@@ -927,7 +928,9 @@ function validWebSocketOrigin(req) {
     const parsed = new URL(origin);
     const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
     const expectedProtocol = forwardedProto === 'https' || req.socket.encrypted ? 'https:' : 'http:';
-    return parsed.protocol === expectedProtocol && parsed.host.toLowerCase() === requestHost.toLowerCase();
+    const normalizedOrigin = parsed.origin.replace(/\/$/, '');
+    const sameOrigin = parsed.protocol === expectedProtocol && parsed.host.toLowerCase() === requestHost.toLowerCase();
+    return sameOrigin || (parsed.protocol === expectedProtocol && ALLOWED_ORIGINS.has(normalizedOrigin));
   } catch {
     return false;
   }
@@ -1137,6 +1140,28 @@ const server = http.createServer(async (req, res) => {
     return res.end('Bad request');
   }
   if (url.pathname.startsWith('/api/')) {
+    const origin = req.headers.origin;
+    if (typeof origin === 'string') {
+      let normalizedOrigin = '';
+      try { normalizedOrigin = new URL(origin).origin.replace(/\/$/, ''); } catch { /* rejected below */ }
+      const requestAllowed = normalizedOrigin && (ALLOWED_ORIGINS.has(normalizedOrigin) || (() => {
+        try {
+          const parsed = new URL(origin);
+          const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+          const expectedProtocol = forwardedProto === 'https' || req.socket.encrypted ? 'https:' : 'http:';
+          return parsed.protocol === expectedProtocol && parsed.host.toLowerCase() === String(req.headers.host || '').toLowerCase();
+        } catch { return false; }
+      })());
+      if (!requestAllowed) return sendJson(res, 403, { error: 'Origin не разрешён.' });
+      res.setHeader('Access-Control-Allow-Origin', normalizedOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    }
+    if (req.method === 'OPTIONS') {
+      res.writeHead(origin ? 204 : 403);
+      return res.end();
+    }
     try {
       if (req.method === 'GET' && url.pathname === '/api/health') return sendJson(res, 200, { ok: true, rooms: rooms.size, websocketClients: wsClients.size, eventLoopP95Ms: Number((eventLoopMonitor.percentile(95) / 1e6).toFixed(1)), eventLoopMeanMs: Number((eventLoopMonitor.mean / 1e6).toFixed(1)) });
       if (req.method === 'GET' && url.pathname === '/api/lobbies') {
