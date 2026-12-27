@@ -7,7 +7,7 @@ const css = fs.readFileSync(require.resolve('../style.css'), 'utf8');
 for (const id of ['private-lobby', 'open-lobbies', 'lobbies-modal', 'lobbies-list', 'refresh-lobbies', 'ping-display']) {
   assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
 }
-assert.match(game, /fetch\('\/api\/lobbies'/);
+assert.match(game, /fetch\((?:'\/api\/lobbies'|`\$\{API_BASE_URL\}\/api\/lobbies`)/);
 assert.match(game, /button\.dataset\.mode/);
 assert.match(css, /url\('space-nebula\.jpg'\)/);
 assert.match(css, /\.toast\.show/);
