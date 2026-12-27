@@ -28,9 +28,9 @@ async function waitForHealth(baseUrl, child) {
   throw new Error('Game server did not become healthy in time');
 }
 
-function waitForMessage(ws, predicate, timeoutMs = 5000) {
+function waitForMessage(ws, predicate, timeoutMs = 10000, label = 'matching WebSocket message') {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Timed out waiting for WebSocket message')), timeoutMs);
+    const timer = setTimeout(() => reject(new Error(`Timed out waiting for ${label}`)), timeoutMs);
     const onMessage = data => {
       let message;
       try { message = JSON.parse(data.toString()); } catch { return; }
@@ -165,7 +165,14 @@ async function main() {
     assert.equal(siegeInitial.state.safeZone, null, 'siege combat must not be disabled by the protected safe zone');
     assert.equal(siegeInitial.state.siege.totalWaves, 15);
     assert.equal(siegeInitial.state.siege.baseHp, 3200);
-    const firstWavePromise = waitForMessage(siegeSocket, message => message.type === 'state' && message.state.siege?.phase === 'wave');
+    // The server intentionally waits five seconds before the first siege wave;
+    // allow room for the next simulation and snapshot ticks on a busy CI runner.
+    const firstWavePromise = waitForMessage(
+      siegeSocket,
+      message => message.type === 'state' && message.state.siege?.phase === 'wave',
+      12000,
+      'the first Siege wave state'
+    );
     const firstWave = await firstWavePromise;
     assert.equal(firstWave.state.siege.wave, 1);
     assert.equal(firstWave.state.siege.spawnTotal, 10);
